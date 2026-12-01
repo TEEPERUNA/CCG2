@@ -14,13 +14,54 @@ uvicorn app.main:app --reload                        # http://127.0.0.1:8000/doc
 pytest && ruff check .
 ```
 
-Against PostgreSQL:
+## PostgreSQL: migrate, then import
 
-```bash
-export DATABASE_URL="postgresql+psycopg://cb_api:<password>@10.10.10.13:5432/company_brain"
-python -m scripts.seed_dev ../sample-data --reset
-uvicorn app.main:app --host 0.0.0.0 --port 8000
-```
+On PostgreSQL, Alembic owns the schema. `alembic/env.py` reads the models in `app/models.py` and
+the same `DATABASE_URL` as the app. Run every command from `backend/`.
+
+1. Start a fresh local database. Skip this on LXC 3, where the database already exists.
+
+   ```bash
+   docker run -d --name cb-pg -e POSTGRES_USER=cb_api -e POSTGRES_PASSWORD=dev \
+     -e POSTGRES_DB=company_brain -p 5432:5432 postgres:16
+   ```
+
+2. Point the backend at it. On LXC 3 use `cb_api:<password>@10.10.10.13:5432`.
+
+   ```bash
+   export DATABASE_URL="postgresql+psycopg://cb_api:dev@localhost:5432/company_brain"
+   ```
+
+3. Create the schema, then load the sample data into it.
+
+   ```bash
+   alembic upgrade head
+   python -m scripts.seed_dev ../sample-data --data-only
+   # Imported: customers=3, laptops=12, tickets=9, agreements=4, guide_versions=8, loan_devices=4
+   ```
+
+   `--data-only` only inserts rows, so the database must be freshly migrated. A second run fails
+   on duplicate keys and rolls back without changing anything.
+
+4. Verify. The expected output is `CUST-002 | 1 | 1 | 1`.
+
+   ```bash
+   psql "${DATABASE_URL/+psycopg/}" -c "SELECT
+     (SELECT customer_id FROM laptops WHERE device_id='LT-1042') AS lt1042_owner,
+     (SELECT count(*) FROM support_tickets WHERE ticket_id='HD-218') AS hd218,
+     (SELECT count(*) FROM support_agreements WHERE agreement_id='AGR-002-2026B') AS agr,
+     (SELECT count(*) FROM guide_versions WHERE guide_id='GUIDE-103') AS guide103;"
+   ```
+
+   Without a local `psql`, run the same query with `docker exec cb-pg psql -U cb_api -d company_brain -c "..."`.
+
+5. Start the API with `uvicorn app.main:app --host 0.0.0.0 --port 8000`.
+
+**Changing the models.** Edit `app/models.py`, then run
+`alembic revision --autogenerate -m "<what changed>"`. Read the generated file in
+`alembic/versions/` before committing it. Then run `alembic upgrade head`, followed by
+`alembic check`, which should report no new operations. Ruff formats each new migration
+automatically through the hooks in `alembic.ini`.
 
 ## Layout
 
@@ -30,7 +71,8 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 | `app/schemas.py` | Pydantic response models = the API contract. Share these with the client. |
 | `app/services.py` | Business rules: agreement in force, guide version on a date, search |
 | `app/routers/` | One file per resource |
-| `scripts/seed_dev.py` | Sample-data import with validation (reference for Person A's importer) |
+| `alembic/` | Schema migrations; `versions/` holds one file per revision |
+| `scripts/seed_dev.py` | Sample-data import with validation; `--data-only` after `alembic upgrade head` |
 | `tests/` | API tests covering the README demo scenarios |
 
 ## Business rules
