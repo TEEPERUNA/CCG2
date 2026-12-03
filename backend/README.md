@@ -4,64 +4,79 @@ FastAPI + SQLAlchemy 2 + PostgreSQL. Interactive docs at `/docs`, schema at `/op
 
 ## Run locally
 
-```bash
-cd backend
-python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+Use Python 3.12. Run these commands from the repository root. The local API uses a SQLite database file by default.
 
-python -m scripts.seed_dev ../sample-data --reset   # SQLite file by default
-uvicorn app.main:app --reload                        # http://127.0.0.1:8000/docs
-pytest && ruff check .
+### Windows PowerShell
+
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
-## PostgreSQL: migrate, then import
+### Linux or macOS
 
-On PostgreSQL, Alembic owns the schema. `alembic/env.py` reads the models in `app/models.py` and
-the same `DATABASE_URL` as the app. Run every command from `backend/`.
+```bash
+cd backend
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -e ".[dev]"
+.venv/bin/python -m uvicorn app.main:app --reload
+```
 
-1. Start a fresh local database. Skip this on LXC 3, where the database already exists.
+Open [the health endpoint](http://127.0.0.1:8000/api/health) and expect `{"status":"ok","database":"ok"}`. The [API documentation](http://127.0.0.1:8000/docs) is available while the server is running.
 
-   ```bash
-   docker run -d --name cb-pg -e POSTGRES_USER=cb_api -e POSTGRES_PASSWORD=dev \
-     -e POSTGRES_DB=company_brain -p 5432:5432 postgres:16
+To load the course data into a fresh local database, run `python -m scripts.seed_dev ../sample-data` from `backend/` using the virtual environment's Python. Run `python -m pytest -q`, `python -m ruff check .`, and `python -m ruff format --check .` there to repeat the backend CI checks.
+
+### Local PostgreSQL development
+
+Alembic uses the SQLAlchemy models in `app/models.py` and the same `DATABASE_URL` as the API. Run these commands from `backend/` after installing the dependencies in `.venv`. For the course lab, see the [deployment instructions](../deployment/README.md).
+
+1. Start a fresh local PostgreSQL database.
+
+   ```text
+   docker run -d --name cb-pg -e POSTGRES_USER=cb_api -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=company_brain -p 127.0.0.1:5432:5432 postgres:16
+   docker exec cb-pg pg_isready -h 127.0.0.1 -U cb_api -d company_brain
    ```
 
-2. Point the backend at it. On LXC 3 use `cb_api:<password>@10.10.10.13:5432`.
+   Repeat the readiness check until it reports `accepting connections`.
 
-   ```bash
-   export DATABASE_URL="postgresql+psycopg://cb_api:dev@localhost:5432/company_brain"
+2. Set the database URL, apply the migration, and import the sample data. Stop any running local API before restarting it with the PostgreSQL URL.
+
+   **Windows PowerShell**
+
+   ```powershell
+   $env:DATABASE_URL = "postgresql+psycopg://cb_api:dev@127.0.0.1:5432/company_brain"
+   .\.venv\Scripts\alembic.exe upgrade head
+   .\.venv\Scripts\python.exe -m scripts.seed_dev ../sample-data --data-only
    ```
 
-3. Create the schema, then load the sample data into it.
+   **Linux or macOS**
 
    ```bash
-   alembic upgrade head
-   python -m scripts.seed_dev ../sample-data --data-only
-   # Imported: customers=3, laptops=12, tickets=9, agreements=4, guide_versions=8, loan_devices=4
+   export DATABASE_URL="postgresql+psycopg://cb_api:dev@127.0.0.1:5432/company_brain"
+   .venv/bin/alembic upgrade head
+   .venv/bin/python -m scripts.seed_dev ../sample-data --data-only
    ```
 
-   `--data-only` only inserts rows, so the database must be freshly migrated. A second run fails
-   on duplicate keys and rolls back without changing anything.
+   Import once into the fresh database. A second run fails on duplicate keys and rolls back.
 
-4. Verify. The expected output is `CUST-002 | 1 | 1 | 1`.
+3. Verify that the query returns `CUST-002 | 1 | 1 | 1`.
 
-   ```bash
-   psql "${DATABASE_URL/+psycopg/}" -c "SELECT
+   ```text
+   docker exec cb-pg psql -U cb_api -d company_brain -c "SELECT
      (SELECT customer_id FROM laptops WHERE device_id='LT-1042') AS lt1042_owner,
      (SELECT count(*) FROM support_tickets WHERE ticket_id='HD-218') AS hd218,
      (SELECT count(*) FROM support_agreements WHERE agreement_id='AGR-002-2026B') AS agr,
      (SELECT count(*) FROM guide_versions WHERE guide_id='GUIDE-103') AS guide103;"
    ```
 
-   Without a local `psql`, run the same query with `docker exec cb-pg psql -U cb_api -d company_brain -c "..."`.
+4. Start the API using the command for your platform above, from the shell where you set `DATABASE_URL`.
 
-5. Start the API with `uvicorn app.main:app --host 0.0.0.0 --port 8000`.
-
-**Changing the models.** Edit `app/models.py`, then run
-`alembic revision --autogenerate -m "<what changed>"`. Read the generated file in
-`alembic/versions/` before committing it. Then run `alembic upgrade head`, followed by
-`alembic check`, which should report no new operations. Ruff formats each new migration
-automatically through the hooks in `alembic.ini`.
+**Changing the models.** Edit `app/models.py`, then use your virtual environment's Alembic to run
+`alembic revision --autogenerate -m "<what changed>"`. Review the generated file in
+`alembic/versions/`, run `alembic upgrade head`, and confirm that `alembic check` reports no
+new operations. Ruff formats and lints new revisions through the hooks in `alembic.ini`.
 
 ## Layout
 
