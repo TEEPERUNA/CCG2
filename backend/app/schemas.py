@@ -2,7 +2,9 @@
 
 from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
+
+from app.config import SUPPORT_TZ
 
 
 class ORM(BaseModel):
@@ -47,6 +49,16 @@ class TicketSummary(ORM):
     opened_at: datetime
     title: str
     status: str
+
+    @field_validator("opened_at")
+    @classmethod
+    def _helsinki(cls, v: datetime) -> datetime:
+        """Always Europe/Helsinki with an offset, e.g. 2026-11-20T17:30:00+02:00.
+
+        PostgreSQL returns timestamps in the server's time zone and SQLite drops the offset, so the
+        API normalises them here. A naive value (SQLite) is Helsinki wall-clock time.
+        """
+        return v.replace(tzinfo=SUPPORT_TZ) if v.tzinfo is None else v.astimezone(SUPPORT_TZ)
 
 
 class TicketDetail(TicketSummary):

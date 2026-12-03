@@ -64,6 +64,36 @@ def test_laptop_tickets(client):
     assert [t["ticket_id"] for t in r] == ["HD-230", "HD-218"]
 
 
+def test_ticket_times_always_helsinki_offset(client):
+    assert client.get("/api/tickets/HD-230").json()["opened_at"] == "2026-11-20T17:30:00+02:00"
+    times = [t["opened_at"] for t in client.get("/api/laptops/LT-1042/tickets").json()]
+    assert times == ["2026-11-20T17:30:00+02:00", "2026-11-13T14:05:00+02:00"]
+
+
+def test_timestamp_normalised_from_utc():
+    from datetime import UTC, datetime
+
+    from app.schemas import TicketSummary
+
+    t = TicketSummary(
+        ticket_id="X",
+        customer_id="C",
+        device_id=None,
+        title="t",
+        status="open",
+        opened_at=datetime(2026, 11, 20, 15, 30, tzinfo=UTC),
+    )  # PostgreSQL in a UTC container
+    assert t.model_dump(mode="json")["opened_at"] == "2026-11-20T17:30:00+02:00"
+
+
+def test_empty_list_vs_404(client):
+    assert client.get("/api/laptops", params={"query": "LT-0000"}).json() == []
+    assert client.get("/api/customers", params={"query": "zzz"}).json() == []
+    for path in ("/api/laptops/LT-0000", "/api/laptops/LT-0000/tickets", "/api/tickets/HD-000"):
+        r = client.get(path)
+        assert r.status_code == 404 and isinstance(r.json()["detail"], str)
+
+
 def test_ticket_without_laptop(client):
     t = client.get("/api/tickets/HD-210").json()
     assert t["laptop"] is None and t["device_id"] is None
