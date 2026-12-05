@@ -2,7 +2,9 @@ import os
 
 import httpx
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal, Slot
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QTabWidget, QVBoxLayout, QWidget
+
+from company_brain_client.devices_view import DevicesView
 
 DEFAULT_API_URL = "http://127.0.0.1:8000"
 
@@ -55,7 +57,21 @@ class HealthWindow(QWidget):
         self.check_button = QPushButton("Check server connection")
         self.check_button.clicked.connect(self.check_backend)
 
+        navigation = QTabWidget()
+        navigation.addTab(DevicesView(), "Devices")
+        navigation.addTab(
+            QLabel("Customer lookup is not available yet.", alignment=Qt.AlignmentFlag.AlignCenter),
+            "Customers",
+        )
+        navigation.addTab(
+            QLabel(
+                "Support guide lookup is not available yet.", alignment=Qt.AlignmentFlag.AlignCenter
+            ),
+            "Support guides",
+        )
+
         layout = QVBoxLayout(self)
+        layout.addWidget(navigation, stretch=1)
         layout.addWidget(QLabel("Server connection"))
         layout.addWidget(endpoint)
         layout.addWidget(self.check_button)
