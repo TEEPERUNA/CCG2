@@ -86,6 +86,70 @@ def test_timestamp_normalised_from_utc():
     assert t.model_dump(mode="json")["opened_at"] == "2026-11-20T17:30:00+02:00"
 
 
+def test_sqlite_keeps_the_instant_of_any_offset():
+    """Review on #12: 15:30+00:00 must come back as 17:30+02:00 on SQLite, as on PostgreSQL."""
+    from datetime import UTC, datetime, timedelta, timezone
+
+    from sqlalchemy.orm import Session
+
+    from app.db import Base, make_engine
+    from app.models import Customer, Ticket
+    from app.schemas import TicketSummary
+
+    eng = make_engine("sqlite://")
+    Base.metadata.create_all(eng)
+    inputs = {
+        "T-UTC": datetime(2026, 11, 20, 15, 30, tzinfo=UTC),
+        "T-HEL": datetime(2026, 11, 20, 17, 30, tzinfo=timezone(timedelta(hours=2))),
+        "T-NYC": datetime(2026, 11, 20, 10, 30, tzinfo=timezone(timedelta(hours=-5))),
+    }
+    with Session(eng) as s:
+        s.add(Customer(customer_id="C", organisation_name="o", support_email="e", site="s"))
+        for tid, ts in inputs.items():
+            s.add(
+                Ticket(
+                    ticket_id=tid,
+                    customer_id="C",
+                    opened_at=ts,
+                    title="t",
+                    description="d",
+                    status="open",
+                )
+            )
+        s.commit()
+    with Session(eng) as s:
+        for tid in inputs:
+            out = TicketSummary.model_validate(s.get(Ticket, tid)).model_dump(mode="json")
+            assert out["opened_at"] == "2026-11-20T17:30:00+02:00", (tid, out["opened_at"])
+
+
+def test_naive_timestamp_is_rejected():
+    from datetime import datetime
+
+    import pytest
+    from sqlalchemy.exc import StatementError
+    from sqlalchemy.orm import Session
+
+    from app.db import Base, make_engine
+    from app.models import Customer, Ticket
+
+    eng = make_engine("sqlite://")
+    Base.metadata.create_all(eng)
+    with Session(eng) as s, pytest.raises(StatementError, match="needs a UTC offset"):
+        s.add(Customer(customer_id="C", organisation_name="o", support_email="e", site="s"))
+        s.add(
+            Ticket(
+                ticket_id="T",
+                customer_id="C",
+                opened_at=datetime(2026, 11, 20, 17, 30),
+                title="t",
+                description="d",
+                status="open",
+            )
+        )
+        s.commit()
+
+
 def test_empty_list_vs_404(client):
     assert client.get("/api/laptops", params={"query": "LT-0000"}).json() == []
     assert client.get("/api/customers", params={"query": "zzz"}).json() == []
