@@ -8,9 +8,10 @@ Use these responses as mock data for the PySide6 screens. They come from the Fas
 The client stores one base URL, such as `http://127.0.0.1:8000` locally or the Nginx HTTPS address when deployed. Every path below, including `pdf_url`, is relative to that base URL.
 
 ### Dates and times
-- Date-sensitive endpoints take `?on=YYYY-MM-DD`. Without it, the API uses today in Europe/Helsinki. The response repeats the date it used in `as_of`.
+- Date-sensitive endpoints take `?on=YYYY-MM-DD`. Without it, the API uses today in Europe/Helsinki.
+- Only the customer record (`GET /api/customers/{id}`) and guide detail (`GET /api/guides/{id}`) return the date they used, in `as_of`. Agreement lists, the in-force agreement and guide search accept `on` but do not echo it, so the client keeps the date it sent.
 - Dates (`valid_from`, `effective_from` and so on) use the form `YYYY-MM-DD`.
-- `opened_at` always includes the Helsinki offset, for example `2026-11-20T17:30:00+02:00`. Parse it with `datetime.fromisoformat()` and display it as it is.
+- `opened_at` always includes the Helsinki offset, for example `2026-11-20T17:30:00+02:00`, on both SQLite and PostgreSQL and whatever offset the imported value had. Parse it with `datetime.fromisoformat()` and display it as it is.
 
 ### Fields that can be null
 
@@ -21,7 +22,7 @@ The client stores one base URL, such as `http://127.0.0.1:8000` locally or the N
 | Ticket details | `resolution` | Ticket is still open (HD-230) | "Not resolved yet" |
 | Customer record | `agreement_in_force` | No agreement covers the date | "No agreement in force on <as_of>" |
 | Agreement | `staffed_hours`, `loan_laptop_coverage`, `after_hours_handling` | Section missing from the PDF | "See the PDF" |
-| Guide | `effective_until` | The version has no end date (still current) | "Current" |
+| Guide | `effective_until` | The version has no end date. Drafts also have none, so null alone does not mean "in force". | "No end date". Decide "in force" from `status` (`published` or `archived`, never `draft`) and the effective dates. |
 | Guide | `effective_from`, `updated` | `effective_from` is null for drafts; `updated` is often null | Leave empty |
 
 All other fields are always present and never null. Lists are always arrays, possibly empty (`[]`), and never null.
