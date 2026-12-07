@@ -31,3 +31,45 @@ jobs:
 
       - name: Test (pytest)
         run: pytest -q
+
+  backend-postgres:
+    name: backend-postgres
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: cb
+          POSTGRES_PASSWORD: cb
+          POSTGRES_DB: company_brain
+          TZ: UTC
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U cb" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://cb:cb@127.0.0.1:5432/company_brain
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+
+      - name: Install
+        run: pip install -e ".[dev]"
+
+      - name: Migrate and seed (same steps as the server)
+        run: |
+          alembic upgrade head
+          python -m scripts.seed_dev ../sample-data --data-only
+
+      - name: Verify issues 8 and 14 against PostgreSQL
+        run: |
+          uvicorn app.main:app --port 8000 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/api/health && break; sleep 1; done
+          python -m scripts.verify_deploy http://127.0.0.1:8000 | tee -a "$GITHUB_STEP_SUMMARY"

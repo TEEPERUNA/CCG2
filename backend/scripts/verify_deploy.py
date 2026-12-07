@@ -1,97 +1,211 @@
-"""Check a deployed API through Nginx (issue #8).
+"""Verify a running API against the acceptance checks of issues #8 and #14.
 
 Usage (from backend/):
-    python -m scripts.verify_deploy https://<nginx-address>
-    python -m scripts.verify_deploy https://10.0.0.11 --insecure   # self-signed certificate
+    python -m scripts.verify_deploy https://<nginx-address> --insecure   # deployed, self-signed TLS
+    python -m scripts.verify_deploy http://127.0.0.1:8000                 # local API on PostgreSQL
+    python -m scripts.verify_deploy <url> --issue 14                      # only one issue
 
-Exit code 0 = every check passed. Paste the output into the issue as the record of the result.
+The output is a Markdown checklist: paste each issue's section into that issue as the result.
+Exit code 0 = every check passed.
 """
 
 import argparse
+import io
 import sys
-from datetime import datetime
+from datetime import UTC, datetime
 
 import httpx
 
-CHECKS: list[tuple[str, str]] = []
+ISSUES = {
+    8: "Verify deployed laptop lookup and ticket history",
+    14: "Verify customer, ticket, and agreement endpoints on PostgreSQL",
+}
 
 
-def check(name: str, ok: bool, detail: str = "") -> None:
-    CHECKS.append(("PASS" if ok else "FAIL", f"{name}{f' ({detail})' if detail else ''}"))
+class Report:
+    def __init__(self) -> None:
+        self.rows: dict[int, list[tuple[bool, str]]] = {}
+
+    def check(self, issue: int, name: str, ok: bool, detail: object = "") -> bool:
+        text = f"{name} — {detail}" if detail not in ("", None) else name
+        self.rows.setdefault(issue, []).append((bool(ok), text))
+        return bool(ok)
+
+    def failed(self) -> int:
+        return sum(not ok for rows in self.rows.values() for ok, _ in rows)
 
 
-def run(base: str, verify: bool) -> int:
-    with httpx.Client(base_url=base.rstrip("/"), verify=verify, timeout=10) as c:
-        h = c.get("/api/health")
-        check(
-            "GET /api/health -> 200, database ok",
-            h.status_code == 200 and h.json().get("database") == "ok",
-            f"{h.status_code} {h.text[:80]}",
+def _json(r: httpx.Response):
+    try:
+        return r.json()
+    except ValueError:
+        return None
+
+
+def issue_8(c: httpx.Client, rep: Report) -> None:
+    i = 8
+    h = c.get("/api/health")
+    rep.check(
+        i,
+        "`GET /api/health` → 200, database ok",
+        h.status_code == 200 and (_json(h) or {}).get("database") == "ok",
+        f"{h.status_code} {h.text[:60]}",
+    )
+
+    r = c.get("/api/laptops/LT-1042")
+    lt = _json(r) if r.status_code == 200 else {}
+    cust = (lt or {}).get("customer") or {}
+    rep.check(i, "`GET /api/laptops/LT-1042` → 200", r.status_code == 200, r.status_code)
+    rep.check(
+        i,
+        "owner is CUST-002 West Quay Accounting",
+        cust.get("customer_id") == "CUST-002"
+        and cust.get("organisation_name") == "West Quay Accounting",
+        f"{cust.get('customer_id')} {cust.get('organisation_name')}",
+    )
+    fields = {
+        "device_id",
+        "customer_id",
+        "manufacturer",
+        "model",
+        "serial_number",
+        "operating_system",
+        "site",
+        "status",
+        "customer",
+    }
+    missing = fields - set(lt or {})
+    rep.check(
+        i,
+        "laptop has the fields agreed in #3",
+        not missing,
+        ", ".join(sorted(missing)) or "all present",
+    )
+
+    r = c.get("/api/laptops/LT-1042/tickets")
+    ts = _json(r) if r.status_code == 200 else []
+    ids = [t.get("ticket_id") for t in ts or []]
+    rep.check(i, "`GET /api/laptops/LT-1042/tickets` → 200", r.status_code == 200, r.status_code)
+    rep.check(i, "ticket list includes HD-218", "HD-218" in ids, ", ".join(map(str, ids)))
+    try:
+        tz_ok = bool(ts) and all(
+            datetime.fromisoformat(t["opened_at"]).utcoffset() is not None for t in ts
+        )
+    except (KeyError, ValueError, TypeError):
+        tz_ok = False
+    rep.check(i, "`opened_at` has a time-zone offset", tz_ok, ts[0].get("opened_at") if ts else "")
+
+    r = c.get("/api/laptops/LT-0000")
+    rep.check(
+        i,
+        "unknown laptop → 404 with `detail`",
+        r.status_code == 404 and "detail" in (_json(r) or {}),
+        r.status_code,
+    )
+
+
+def issue_14(c: httpx.Client, rep: Report) -> None:
+    i = 14
+    for q in ("West Quay Accounting", "CUST-002"):
+        r = c.get("/api/customers", params={"query": q})
+        ids = [x.get("customer_id") for x in _json(r) or []]
+        rep.check(
+            i,
+            f"customer search `{q}` finds CUST-002",
+            r.status_code == 200 and ids == ["CUST-002"],
+            f"{r.status_code} {ids}",
         )
 
-        r = c.get("/api/laptops/LT-1042")
-        lt = r.json() if r.status_code == 200 else {}
-        cust = lt.get("customer") or {}
-        check("GET /api/laptops/LT-1042 -> 200", r.status_code == 200, str(r.status_code))
-        check(
-            "owner is CUST-002", cust.get("customer_id") == "CUST-002", str(cust.get("customer_id"))
-        )
-        check(
-            "owner is West Quay Accounting",
-            cust.get("organisation_name") == "West Quay Accounting",
-            str(cust.get("organisation_name")),
-        )
-        fields = {
-            "device_id",
-            "customer_id",
-            "manufacturer",
-            "model",
-            "serial_number",
-            "operating_system",
-            "site",
-            "status",
-            "customer",
-        }
-        check(
-            "laptop has the agreed fields",
-            fields <= lt.keys(),
-            ", ".join(sorted(fields - lt.keys())),
+    r = c.get("/api/customers/CUST-002", params={"on": "2026-11-20"})
+    cu = _json(r) or {}
+    counts = {k: len(cu.get(k) or []) for k in ("laptops", "agreements", "tickets")}
+    rep.check(
+        i,
+        "customer record has laptops, agreements and tickets",
+        r.status_code == 200 and all(counts.values()),
+        counts,
+    )
+
+    r = c.get("/api/tickets/HD-218")
+    t = _json(r) or {}
+    rep.check(
+        i,
+        "HD-218 is linked to laptop LT-1042",
+        r.status_code == 200
+        and t.get("device_id") == "LT-1042"
+        and (t.get("laptop") or {}).get("device_id") == "LT-1042",
+        f"{r.status_code} device_id={t.get('device_id')}",
+    )
+    r = c.get("/api/tickets/HD-210")
+    t = _json(r) or {}
+    rep.check(
+        i,
+        "HD-210 has `device_id: null` and `laptop: null`",
+        r.status_code == 200
+        and "device_id" in t
+        and t["device_id"] is None
+        and t.get("laptop") is None,
+        f"{r.status_code} device_id={t.get('device_id')!r}",
+    )
+
+    for day, agr, plan in (
+        ("2026-09-30", "AGR-002-2026A", "Business"),
+        ("2026-10-01", "AGR-002-2026B", "Premium"),
+    ):
+        r = c.get("/api/customers/CUST-002/agreements/in-force", params={"on": day})
+        a = _json(r) or {}
+        rep.check(
+            i,
+            f"{day} selects {plan} ({agr})",
+            r.status_code == 200 and a.get("agreement_id") == agr and a.get("support_plan") == plan,
+            f"{r.status_code} {a.get('agreement_id')} {a.get('support_plan')}",
         )
 
-        r = c.get("/api/laptops/LT-1042/tickets")
-        ts = r.json() if r.status_code == 200 else []
-        ids = [t.get("ticket_id") for t in ts]
-        check("GET /api/laptops/LT-1042/tickets -> 200", r.status_code == 200, str(r.status_code))
-        check("ticket list includes HD-218", "HD-218" in ids, ", ".join(map(str, ids)))
+    r = c.get("/api/agreements/AGR-002-2026B/pdf")
+    ok_pdf, detail = False, f"{r.status_code} {r.headers.get('content-type')}"
+    if r.status_code == 200 and r.headers.get("content-type", "").startswith("application/pdf"):
         try:
-            offsets_ok = all(
-                datetime.fromisoformat(t["opened_at"]).utcoffset() is not None for t in ts
-            )
-        except (KeyError, ValueError):
-            offsets_ok = False
-        check("opened_at has a time-zone offset", bool(ts) and offsets_ok)
+            from pypdf import PdfReader
 
-        r = c.get("/api/laptops/LT-0000")
-        check(
-            "unknown laptop -> 404 with detail",
-            r.status_code == 404 and "detail" in r.json(),
-            str(r.status_code),
-        )
+            text = "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(r.content)).pages)
+            ok_pdf = "AGR-002-2026B" in text and "Premium" in text
+            detail += f", {len(r.content):,} bytes, opens and mentions AGR-002-2026B"
+        except Exception as ex:  # noqa: BLE001
+            detail += f", cannot be opened: {ex!s:.80}"
+    rep.check(i, "Premium PDF downloads and opens", ok_pdf, detail)
 
-    for status, text in CHECKS:
-        print(f"{status}  {text}")
-    failed = sum(s == "FAIL" for s, _ in CHECKS)
-    print(f"\n{len(CHECKS) - failed}/{len(CHECKS)} checks passed against {base}")
-    return 1 if failed else 0
+
+def run(base: str, verify: bool, only: list[int]) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # Windows console / redirect to a file
+    rep = Report()
+    with httpx.Client(base_url=base.rstrip("/"), verify=verify, timeout=15) as c:
+        for n, fn in ((8, issue_8), (14, issue_14)):
+            if not only or n in only:
+                fn(c, rep)
+    stamp = datetime.now(UTC).astimezone().strftime("%Y-%m-%d %H:%M %Z")
+    for n, rows in rep.rows.items():
+        passed = sum(ok for ok, _ in rows)
+        print(f"\n### #{n} {ISSUES[n]}: {passed}/{len(rows)} passed")
+        print(f"Run `python -m scripts.verify_deploy {base}` on {stamp}\n")
+        for ok, text in rows:
+            print(f"- [{'x' if ok else ' '}] {'' if ok else '**FAIL** '}{text}")
+    print(f"\nTotal: {rep.failed()} failed")
+    return 1 if rep.failed() else 0
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("base_url", help="Nginx address, e.g. https://10.0.0.11")
+    ap.add_argument(
+        "base_url", help="API base URL, e.g. https://10.0.3.104 or http://127.0.0.1:8000"
+    )
     ap.add_argument("--insecure", action="store_true", help="accept a self-signed TLS certificate")
+    ap.add_argument(
+        "--issue", type=int, action="append", choices=sorted(ISSUES), help="only this issue"
+    )
     a = ap.parse_args()
     try:
-        sys.exit(run(a.base_url, verify=not a.insecure))
+        sys.exit(run(a.base_url, verify=not a.insecure, only=a.issue or []))
     except httpx.RequestError as ex:
         sys.exit(f"Cannot reach {a.base_url}: {ex}")
 
