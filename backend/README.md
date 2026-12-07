@@ -28,6 +28,20 @@ Open [the health endpoint](http://127.0.0.1:8000/api/health) and expect `{"statu
 
 To load the course data into a fresh local database, run `python -m scripts.seed_dev ../sample-data` from `backend/` using the virtual environment's Python. Run `python -m pytest -q`, `python -m ruff check .`, and `python -m ruff format --check .` there to repeat the backend CI checks.
 
+### One-time reset for existing local SQLite data
+
+If you seeded the local SQLite database before ticket timestamps were stored as UTC, old tickets
+can display the wrong time. From `backend/`, run the command below once using the virtual
+environment's Python. Leave `DATABASE_URL` unset to use the default local file
+(`backend/company_brain_dev.db`).
+
+```bash
+python -m scripts.seed_dev ../sample-data --reset
+```
+
+This drops and recreates the tables and reloads the course sample data. Use it only for disposable
+local SQLite data.
+
 ### Local PostgreSQL development
 
 ```bash
