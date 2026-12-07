@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import (
     Date,
@@ -7,11 +7,37 @@ from sqlalchemy import (
     LargeBinary,
     String,
     Text,
+    TypeDecorator,
     UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
+
+
+class TZDateTime(TypeDecorator):
+    """Time-zone-aware timestamp that keeps the same instant on every database.
+
+    PostgreSQL stores `timestamptz` natively. SQLite has no time zones and would drop the offset,
+    so on SQLite the value is stored as naive UTC and read back as UTC. Naive input is rejected
+    because its meaning would depend on the server's time zone.
+    """
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            raise ValueError(f"timestamp needs a UTC offset: {value.isoformat()}")
+        value = value.astimezone(UTC)
+        return value.replace(tzinfo=None) if dialect.name == "sqlite" else value
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        return value.replace(tzinfo=UTC) if value.tzinfo is None else value
 
 
 class Customer(Base):
@@ -59,7 +85,7 @@ class Ticket(Base):
     device_id: Mapped[str | None] = mapped_column(
         ForeignKey("laptops.device_id"), index=True, nullable=True
     )
-    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    opened_at: Mapped[datetime] = mapped_column(TZDateTime, index=True)
     title: Mapped[str] = mapped_column(String(300))
     description: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(30))
@@ -123,4 +149,4 @@ class LoanDevice(Base):
     model: Mapped[str] = mapped_column(String(100))
     pickup_site: Mapped[str] = mapped_column(String(100))
     status: Mapped[str] = mapped_column(String(30))
-    last_checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_checked_at: Mapped[datetime] = mapped_column(TZDateTime)
