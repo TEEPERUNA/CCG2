@@ -44,14 +44,16 @@ On Windows, verify the executable on the actual demo machine. Smart App Control 
 
 ## Build locally
 
-On the target OS, use Python 3.12 x64 in a virtual environment. From `client/`, run:
+On the target OS, use Python 3.12 x64 in a virtual environment. Put the public lab CA at `company-brain-ca.crt` in your home directory, or set `COMPANY_BRAIN_CA_FILE` to its path. From `client/`, run:
 
 ```text
 python -m pip install ".[build]"
 python -m PyInstaller --noconfirm company-brain.spec
 ```
 
-The shared recipe writes `dist/Company-Brain.exe` on Windows and `dist/Company-Brain` on Linux. For Linux build dependencies, see the [desktop workflow](../.github/workflows/desktop-build.yml). The certificate in `certificates/` is the public lab CA used for the demo endpoint. When the lab CA changes, update the public certificate and rebuild both packages.
+The shared recipe writes `dist/Company-Brain.exe` on Windows and `dist/Company-Brain` on Linux. For Linux build dependencies, see the [desktop workflow](../.github/workflows/desktop-build.yml).
+
+For CI, a repository maintainer sets the `COMPANY_BRAIN_CA_PEM` Actions variable under **Settings → Secrets and variables → Actions → Variables** to the public lab certificate in PEM format. The workflow writes it to a temporary file and packages it. When the lab CA changes, update the variable and rebuild both packages.
 
 ## Verification
 

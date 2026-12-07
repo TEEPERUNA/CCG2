@@ -51,7 +51,11 @@ jobs:
           sudo apt-get install -y xvfb xauth libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0
 
       - name: Build standalone app
+        env:
+          COMPANY_BRAIN_CA_PEM: ${{ vars.COMPANY_BRAIN_CA_PEM }}
+          COMPANY_BRAIN_CA_FILE: ${{ runner.temp }}/company-brain-ca.crt
         run: |
+          python -c "import os, sys; from pathlib import Path; pem = os.environ['COMPANY_BRAIN_CA_PEM'].strip(); pem or sys.exit('Set the repository Actions variable COMPANY_BRAIN_CA_PEM to the public lab CA.'); Path(os.environ['COMPANY_BRAIN_CA_FILE']).write_text(pem + chr(10), encoding='ascii')"
           python -m pip install ".[build]"
           python -m PyInstaller --noconfirm company-brain.spec
 

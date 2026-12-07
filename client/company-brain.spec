@@ -1,10 +1,21 @@
 import os
+import re
+import ssl
 import sys
 from pathlib import Path
 
 client = Path(SPECPATH)
+ca_file = Path(os.environ.get("COMPANY_BRAIN_CA_FILE") or Path.home() / "company-brain-ca.crt")
+try:
+    pem = ca_file.read_text(encoding="ascii").strip()
+    if not re.fullmatch(r"-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----", pem):
+        raise ValueError("expected one public PEM certificate")
+    if ssl.create_default_context(cadata=pem).cert_store_stats()["x509_ca"] != 1:
+        raise ValueError("the certificate is not a CA certificate")
+except (OSError, ValueError) as error:
+    raise SystemExit(f"Provide the public lab CA via COMPANY_BRAIN_CA_FILE ({ca_file}): {error}")
+
 data = [
-    (str(client / "certificates" / "company-brain-ca.crt"), "."),
     (str(client / "tests" / "fixtures" / "laptop_lt_1042.json"), "tests/fixtures"),
 ]
 binaries = []
@@ -27,6 +38,7 @@ analysis = Analysis(
     binaries=binaries,
     datas=data,
 )
+analysis.datas.append(("company-brain-ca.crt", str(ca_file.resolve()), "DATA"))
 
 exe = EXE(
     PYZ(analysis.pure),
