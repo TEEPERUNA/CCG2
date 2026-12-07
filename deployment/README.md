@@ -4,13 +4,13 @@
 
 Use the assigned SSH ports for shell access. Run `hostname` and `ip -4 -br addr` to verify the container assignments. Use private IPv4 addresses for traffic between containers.
 
-The Windows development base URL is `https://127.0.0.1:8443` through an SSH tunnel to LXC 1. Each Windows client starts its own tunnel. A shared, directly reachable HTTPS endpoint still requires a lab network mapping and a certificate for that endpoint.
+The Windows client can reach the health endpoint at `https://vamk.net:33004` without an SSH tunnel. The lab forwards TCP `33004` to LXC 1 port `80`, where Nginx serves TLS. The existing loopback HTTPS site is available through the SSH tunnel.
 
 ## Container assignments
 
 | Project role | Service | Service port | Hostname | Private IPv4 |
 | --- | --- | --- | --- | --- |
-| LXC 1 | Nginx | HTTPS on loopback TCP 443 | `harri-lamp-4` | `10.0.3.104` |
+| LXC 1 | Nginx | HTTPS on TCP 80 for direct health and loopback TCP 443 for tunnel access | `harri-lamp-4` | `10.0.3.104` |
 | LXC 2 | FastAPI | TCP 8000 | `harri-lamp-5` | `10.0.3.105` |
 | LXC 3 | PostgreSQL | TCP 5432 | `harri-lamp-6` | `10.0.3.106` |
 
@@ -18,6 +18,7 @@ The Windows development base URL is `https://127.0.0.1:8443` through an SSH tunn
 
 | Source | Destination | Protocol and port |
 | --- | --- | --- |
+| Windows client | LXC 1 (Nginx) | HTTPS on TCP 33004 on `vamk.net`, forwarded to `10.0.3.104:80` |
 | Windows client | LXC 1 (SSH) | TCP 23004 on `vamk.net` |
 | Windows client through SSH tunnel | LXC 1 (Nginx) | Local HTTPS TCP 8443 forwarded to `127.0.0.1:443` on LXC 1 |
 | LXC 1 (`10.0.3.104`) | LXC 2 (`10.0.3.105`) | HTTP on TCP 8000 |
@@ -83,7 +84,51 @@ EOF
 
 Copy the [Nginx template](nginx/company-brain.conf) to `/etc/nginx/sites-available/company-brain.conf`, replace `FASTAPI_PRIVATE_IP` with `10.0.3.105`, and link the file from `/etc/nginx/sites-enabled/`. The proxy forwards `/api/health` to FastAPI as `/api/health`. Run `nginx -t && systemctl reload-or-restart nginx` to validate and apply the configuration.
 
-## Windows HTTPS check
+## Direct HTTPS on the lab web port
+
+A packet capture on LXC 1 showed that both HTTP and TLS connection attempts to `vamk.net:33004` arrive at `10.0.3.104:80`. Assign this listener to Nginx for direct TLS. The Apache welcome page and phpMyAdmin on this port become unavailable when Apache stops. Keep the packages installed for rollback.
+
+1. Issue a certificate for `vamk.net` on LXC 1 using the existing Company Brain lab CA. Leave the loopback certificate in place for the tunnel.
+
+   ```bash
+   (
+       set -e
+       umask 077
+       cd /etc/nginx/company-brain-tls
+       openssl req -new -newkey rsa:2048 -nodes \
+           -keyout direct.key -out direct.csr -subj '/CN=vamk.net'
+
+       cat > direct.ext <<'EOF'
+   basicConstraints=critical,CA:FALSE
+   keyUsage=critical,digitalSignature,keyEncipherment
+   extendedKeyUsage=serverAuth
+   subjectAltName=DNS:vamk.net
+   EOF
+
+       openssl x509 -req -in direct.csr -CA ca.crt -CAkey ca.key \
+           -CAcreateserial -out direct.crt -days 90 -sha256 -extfile direct.ext
+   )
+   ```
+
+2. Install [company-brain-direct.conf](nginx/company-brain-direct.conf) in `/etc/nginx/sites-available/` and link it from `/etc/nginx/sites-enabled/`. Stop Apache, reload Nginx, and verify that Nginx owns the port.
+
+   ```bash
+   systemctl stop apache2
+   nginx -t && systemctl reload nginx
+   ss -ltnp 'sport = :80'
+   ```
+
+3. With the SSH tunnel closed, verify direct HTTPS from Windows. Use the same public CA file from the tunnel setup.
+
+   ```powershell
+   curl.exe -fi --ssl-revoke-best-effort --cacert "$env:USERPROFILE\company-brain-ca.crt" https://vamk.net:33004/api/health
+   ```
+
+   Expect HTTP 200 with both health fields set to `ok`. Once verified, run `systemctl disable apache2` and confirm Nginx is enabled with `systemctl is-enabled nginx`. To roll back, remove the direct site symlink from `sites-enabled`, validate and reload Nginx, then run `systemctl enable --now apache2`.
+
+The direct HTTPS configuration exposes only `/api/health`. The other API routes need access control before they can be exposed on the lab web port. For the Windows handoff, share `https://vamk.net:33004` and the public lab CA certificate. Set `COMPANY_BRAIN_API_URL` to that base URL and `SSL_CERT_FILE` to the local public CA file.
+
+## Windows HTTPS check through the tunnel
 
 Run the tunnel from Windows PowerShell using your assigned SSH account. Start it on the same PC that runs the desktop client and keep that window open while the app uses the API.
 
@@ -121,4 +166,6 @@ Click **Check server connection** and look for **Backend and database are reacha
 | A connects with the migration login | Pending A's confirmation from the agreed host. |
 | LXC 1 reaches FastAPI on LXC 2 | Passed. The health response reported both the API and database as `ok`. |
 | Windows reaches Nginx through SSH with HTTPS verification | Passed using the lab CA and Schannel's best-effort revocation check. The school VPN was off for this test. |
+| Windows curl reaches the direct HTTPS health endpoint | Passed. Nginx answered on `https://vamk.net:33004/api/health` with HTTP 200 and both health fields set to `ok`. |
+| Windows desktop client reaches the direct HTTPS endpoint | Passed. The client reported **Backend and database are reachable** using the direct URL and the public lab CA. |
 | Windows desktop client reaches the API and database | Passed on the laptop using its own SSH tunnel and a local copy of the public lab CA certificate. |
