@@ -1,10 +1,18 @@
 import os
 from datetime import date, datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
-# postgresql+psycopg://user:pass@10.10.10.13:5432/company_brain in production (LXC 3).
-# SQLite is only for local development and tests.
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./company_brain_dev.db")
+from dotenv import dotenv_values
+
+# systemd and explicitly exported settings take precedence over the local file.
+DATABASE_URL = os.getenv("DATABASE_URL")
+if DATABASE_URL is None:
+    local_env = Path(__file__).resolve().parents[2] / ".env"
+    DATABASE_URL = (
+        dotenv_values(local_env, interpolate=False).get("DATABASE_URL")
+        or "sqlite:///./company_brain_dev.db"
+    )
 
 SUPPORT_TZ = ZoneInfo("Europe/Helsinki")
 
