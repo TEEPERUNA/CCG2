@@ -68,7 +68,7 @@ jobs:
           alembic upgrade head
           python -m scripts.seed_dev ../sample-data --data-only
 
-      - name: Verify issues 8 and 14 against PostgreSQL
+      - name: Verify issues 8, 14 and 16 against PostgreSQL
         run: |
           uvicorn app.main:app --port 8000 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/api/health && break; sleep 1; done

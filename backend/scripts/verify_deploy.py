@@ -1,4 +1,4 @@
-"""Verify a running API against the acceptance checks of issues #8 and #14.
+"""Verify a running API against the acceptance checks of issues #8, #14 and #16.
 
 Usage (from backend/):
     python -m scripts.verify_deploy https://<nginx-address> --insecure   # deployed, self-signed TLS
@@ -19,6 +19,7 @@ import httpx
 ISSUES = {
     8: "Verify deployed laptop lookup and ticket history",
     14: "Verify customer, ticket, and agreement endpoints on PostgreSQL",
+    16: "Verify current-guide search on PostgreSQL",
 }
 
 
@@ -175,12 +176,67 @@ def issue_14(c: httpx.Client, rep: Report) -> None:
     rep.check(i, "Premium PDF downloads and opens", ok_pdf, detail)
 
 
+def issue_16(c: httpx.Client, rep: Report) -> None:
+    i = 16
+    r = c.get("/api/guides", params={"query": "after hours"})
+    hits = _json(r) or []
+    rep.check(
+        i,
+        "search `after hours` finds GUIDE-103",
+        r.status_code == 200 and "GUIDE-103" in [h.get("guide_id") for h in hits],
+        ", ".join(f"{h.get('guide_id')} v{h.get('version')}" for h in hits),
+    )
+
+    drafts = []
+    for q in (
+        "after hours",
+        "loan",
+        "pickup",
+        "Office C",
+    ):  # "Office C" is only in the GUIDE-101 v3.0 draft
+        for h in _json(c.get("/api/guides", params={"query": q})) or []:
+            if h.get("status") == "draft":
+                drafts.append(f"{q}: {h.get('guide_id')} v{h.get('version')}")
+    rep.check(
+        i,
+        "ordinary search returns no drafts (also for `Office C`, which only the draft mentions)",
+        not drafts,
+        ", ".join(drafts) or "none",
+    )
+
+    r = c.get("/api/guides/GUIDE-103")
+    g = _json(r) or {}
+    md = g.get("content_md") or ""
+    rep.check(
+        i,
+        "GUIDE-103 detail → 200 with Markdown `content_md`",
+        r.status_code == 200 and md.startswith("# After-hours support") and "## " in md,
+        f"{r.status_code}, {len(md)} chars, status {g.get('status')}",
+    )
+
+    r = c.get("/api/guides/GUIDE-101")
+    g = _json(r) or {}
+    md = g.get("content_md") or ""
+    rep.check(
+        i,
+        "non-ASCII text survives the database (UTF-8): `08:00–16:00`",
+        r.status_code == 200 and "08:00–16:00" in md,
+        "ok" if "08:00–16:00" in md else "en dash missing or garbled",
+    )
+    rep.check(
+        i,
+        "GUIDE-101 after-hours link points to `guide:GUIDE-103`",
+        r.status_code == 200 and "(guide:GUIDE-103)" in md and ".md)" not in md,
+        f"{r.status_code}, version {g.get('version')} ({g.get('status')})",
+    )
+
+
 def run(base: str, verify: bool, only: list[int]) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")  # Windows console / redirect to a file
     rep = Report()
     with httpx.Client(base_url=base.rstrip("/"), verify=verify, timeout=15) as c:
-        for n, fn in ((8, issue_8), (14, issue_14)):
+        for n, fn in ((8, issue_8), (14, issue_14), (16, issue_16)):
             if not only or n in only:
                 fn(c, rep)
     stamp = datetime.now(UTC).astimezone().strftime("%Y-%m-%d %H:%M %Z")
