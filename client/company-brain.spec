@@ -8,9 +8,9 @@ client = Path(SPECPATH)
 ca_file = Path(os.environ.get("COMPANY_BRAIN_CA_FILE") or Path.home() / "company-brain-ca.crt")
 try:
     pem = ca_file.read_text(encoding="ascii").strip()
-    if not re.fullmatch(r"-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----", pem):
+    if not re.fullmatch(r"-----BEGIN CERTIFICATE-----\n(?:[A-Za-z0-9+/=]+\n)+-----END CERTIFICATE-----", pem):
         raise ValueError("expected one public PEM certificate")
-    if ssl.create_default_context(cadata=pem).cert_store_stats()["x509_ca"] != 1:
+    if ssl.create_default_context(cafile=str(ca_file)).cert_store_stats()["x509_ca"] != 1:
         raise ValueError("the certificate is not a CA certificate")
 except (OSError, ValueError) as error:
     raise SystemExit(f"Provide the public lab CA via COMPANY_BRAIN_CA_FILE ({ca_file}): {error}")

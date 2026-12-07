@@ -55,7 +55,7 @@ jobs:
           COMPANY_BRAIN_CA_PEM: ${{ vars.COMPANY_BRAIN_CA_PEM }}
           COMPANY_BRAIN_CA_FILE: ${{ runner.temp }}/company-brain-ca.crt
         run: |
-          python -c "import os, sys; from pathlib import Path; pem = os.environ['COMPANY_BRAIN_CA_PEM'].strip(); pem or sys.exit('Set the repository Actions variable COMPANY_BRAIN_CA_PEM to the public lab CA.'); Path(os.environ['COMPANY_BRAIN_CA_FILE']).write_text(pem + chr(10), encoding='ascii')"
+          python -c "import os, sys; from pathlib import Path; pem = chr(10).join(os.environ['COMPANY_BRAIN_CA_PEM'].splitlines()).strip(); pem or sys.exit('Set the repository Actions variable COMPANY_BRAIN_CA_PEM to the public lab CA.'); Path(os.environ['COMPANY_BRAIN_CA_FILE']).write_text(pem + chr(10), encoding='ascii', newline=chr(10))"
           python -m pip install ".[build]"
           python -m PyInstaller --noconfirm company-brain.spec
 
