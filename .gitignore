@@ -6,3 +6,5 @@ __pycache__/
 *.db
 .env
 *.egg-info/
+/client/.windows-build/
+/client/dist/
