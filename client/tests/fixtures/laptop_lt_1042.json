@@ -1,0 +1,16 @@
+{
+  "device_id": "LT-1042",
+  "customer_id": "CUST-002",
+  "manufacturer": "Dell",
+  "model": "Latitude 5450",
+  "serial_number": "EI-SAMPLE-1042",
+  "operating_system": "Windows 11 Pro",
+  "site": "Central Office",
+  "status": "in_repair",
+  "customer": {
+    "customer_id": "CUST-002",
+    "organisation_name": "West Quay Accounting",
+    "support_email": "it@westquay.example",
+    "site": "Central Office"
+  }
+}
