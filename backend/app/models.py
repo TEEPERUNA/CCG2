@@ -9,7 +9,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.orm import Mapped, deferred, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 
@@ -84,7 +84,7 @@ class Agreement(Base):
     loan_laptop_coverage: Mapped[str | None] = mapped_column(Text, nullable=True)
     after_hours_handling: Mapped[str | None] = mapped_column(Text, nullable=True)
     pdf_filename: Mapped[str] = mapped_column(String(200))
-    pdf_content: Mapped[bytes] = deferred(mapped_column(LargeBinary))
+    pdf_content: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
 
     customer: Mapped[Customer] = relationship(back_populates="agreements")
 

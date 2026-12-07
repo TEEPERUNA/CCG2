@@ -30,11 +30,53 @@ To load the course data into a fresh local database, run `python -m scripts.seed
 
 ### Local PostgreSQL development
 
-```bash
-export DATABASE_URL="postgresql+psycopg://cb_api:<password>@10.10.10.13:5432/company_brain"
-.venv/bin/python -m scripts.seed_dev ../sample-data
-.venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
-```
+Alembic uses the SQLAlchemy models in `app/models.py` and the same `DATABASE_URL` as the API. Run these commands from `backend/` after installing the dependencies in `.venv`. For the course lab, see the [deployment instructions](../deployment/README.md).
+
+1. Start a fresh local PostgreSQL database.
+
+   ```text
+   docker run -d --name cb-pg -e POSTGRES_USER=cb_api -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=company_brain -p 127.0.0.1:5432:5432 postgres:16
+   docker exec cb-pg pg_isready -h 127.0.0.1 -U cb_api -d company_brain
+   ```
+
+   Repeat the readiness check until it reports `accepting connections`.
+
+2. Set the database URL, apply the migration, and import the sample data. Stop any running local API before restarting it with the PostgreSQL URL.
+
+   **Windows PowerShell**
+
+   ```powershell
+   $env:DATABASE_URL = "postgresql+psycopg://cb_api:dev@127.0.0.1:5432/company_brain"
+   .\.venv\Scripts\alembic.exe upgrade head
+   .\.venv\Scripts\python.exe -m scripts.seed_dev ../sample-data --data-only
+   ```
+
+   **Linux or macOS**
+
+   ```bash
+   export DATABASE_URL="postgresql+psycopg://cb_api:dev@127.0.0.1:5432/company_brain"
+   .venv/bin/alembic upgrade head
+   .venv/bin/python -m scripts.seed_dev ../sample-data --data-only
+   ```
+
+   Import once into the fresh database. A second run fails on duplicate keys and rolls back.
+
+3. Verify that the query returns `CUST-002 | 1 | 1 | 1`.
+
+   ```text
+   docker exec cb-pg psql -U cb_api -d company_brain -c "SELECT
+     (SELECT customer_id FROM laptops WHERE device_id='LT-1042') AS lt1042_owner,
+     (SELECT count(*) FROM support_tickets WHERE ticket_id='HD-218') AS hd218,
+     (SELECT count(*) FROM support_agreements WHERE agreement_id='AGR-002-2026B') AS agr,
+     (SELECT count(*) FROM guide_versions WHERE guide_id='GUIDE-103') AS guide103;"
+   ```
+
+4. Start the API using the command for your platform above, from the shell where you set `DATABASE_URL`.
+
+**Changing the models.** Edit `app/models.py`, then use your virtual environment's Alembic to run
+`alembic revision --autogenerate -m "<what changed>"`. Review the generated file in
+`alembic/versions/`, run `alembic upgrade head`, and confirm that `alembic check` reports no
+new operations. Ruff formats and lints new revisions through the hooks in `alembic.ini`.
 
 ## Layout
 
@@ -44,7 +86,8 @@ export DATABASE_URL="postgresql+psycopg://cb_api:<password>@10.10.10.13:5432/com
 | `app/schemas.py` | Pydantic response models = the API contract. Share these with the client. |
 | `app/services.py` | Business rules: agreement in force, guide version on a date, search |
 | `app/routers/` | One file per resource |
-| `scripts/seed_dev.py` | Sample-data import with validation (reference for Person A's importer) |
+| `alembic/` | Schema migrations; `versions/` holds one file per revision |
+| `scripts/seed_dev.py` | Sample-data import with validation; `--data-only` after `alembic upgrade head` |
 | `tests/` | API tests covering the README demo scenarios |
 
 ## Business rules

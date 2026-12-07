@@ -3,6 +3,7 @@
 Usage (from backend/):
     python -m scripts.seed_dev ../sample-data            # uses DATABASE_URL
     python -m scripts.seed_dev ../sample-data --reset    # drop + recreate tables first
+    python -m scripts.seed_dev ../sample-data --data-only  # tables come from `alembic upgrade head`
 
 Person A owns the production importer and Alembic migrations. This script is the
 reference behaviour the API is tested against; reuse whatever helps.
@@ -215,13 +216,20 @@ def load(session: Session, root: Path) -> dict[str, int]:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("root", type=Path, help="sample-data folder (the one with README.md)")
-    ap.add_argument("--reset", action="store_true", help="drop and recreate all tables")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--reset", action="store_true", help="drop and recreate all tables")
+    mode.add_argument(
+        "--data-only",
+        action="store_true",
+        help="only insert rows; the schema must already exist (alembic upgrade head)",
+    )
     args = ap.parse_args()
 
     engine = make_engine(DATABASE_URL)
-    if args.reset:
-        Base.metadata.drop_all(engine)
-    Base.metadata.create_all(engine)
+    if not args.data_only:
+        if args.reset:
+            Base.metadata.drop_all(engine)
+        Base.metadata.create_all(engine)
     try:
         with Session(engine) as s:
             counts = load(s, args.root)
