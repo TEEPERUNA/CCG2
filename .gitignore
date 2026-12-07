@@ -7,4 +7,5 @@ __pycache__/
 .env
 *.egg-info/
 /client/.windows-build/
+/client/build/
 /client/dist/

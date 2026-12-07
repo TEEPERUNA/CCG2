@@ -107,6 +107,7 @@ class HealthWindow(QWidget):
 def main() -> int:
     parser = argparse.ArgumentParser(description="Open the Company Brain desktop app.")
     parser.add_argument("--lab", action="store_true", help="Connect to the VAMK lab API.")
+    parser.add_argument("--smoke-test", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
 
     lab_ca = None
@@ -120,7 +121,17 @@ def main() -> int:
     api_url = LAB_API_URL if args.lab else os.getenv("COMPANY_BRAIN_API_URL", default_url)
     window = HealthWindow(api_url, lab_ca)
     window.show()
-    if lab_ca is not None:
+    if args.smoke_test:
+        if lab_ca is None:
+            parser.error("The packaged lab CA is missing.")
+        ssl.create_default_context(cafile=str(lab_ca))
+        devices = window.findChild(DevicesView)
+        devices.device_id_input.setText("LT-1042")
+        devices.search()
+        if devices.detail_values["owner"].text() != "West Quay Accounting":
+            parser.error("The packaged Devices demo data could not be loaded.")
+        QTimer.singleShot(0, app.quit)
+    elif lab_ca is not None:
         QTimer.singleShot(0, window.check_backend)
     return app.exec()
 

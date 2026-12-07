@@ -29,13 +29,35 @@ After the one-time setup above, copy the public lab CA certificate to your Windo
 
 In the shortcut's Properties, set **Run** to **Minimized** to start the launcher console minimized. Double-click the shortcut to open the desktop window and check the lab server automatically. The shortcut is specific to the PC and checkout where it was created.
 
-## Build the standalone Windows lab executable
+## Open the packaged lab app
 
-Use the virtual environment above. Copy the public Company Brain lab CA certificate to your Windows user directory as `company-brain-ca.crt`. You can pass another location with `-CaCertificate`.
+Open [Desktop builds in GitHub Actions](https://github.com/TEEPERUNA/CCG2/actions/workflows/desktop-build.yml), select a successful run, and download the artifact for your OS.
 
-```powershell
-.\.venv\Scripts\python.exe -m pip install 'pyinstaller>=6.16,<7'
-.\build-windows.ps1
+| OS | Artifact | How to open |
+| --- | --- | --- |
+| Windows 11 x64 | `Company-Brain-Windows-x64` | Extract the download and double-click `Company-Brain-Windows.exe`. |
+| Ubuntu 24.04 desktop x86-64 | `Company-Brain-Linux-x86_64` | Extract the download and the included `.tar.gz` on your Linux filesystem. Open `Company-Brain` from the extracted folder. |
+
+The packages include Python, the Devices demo data, and the public lab CA. They open the desktop window and check `https://vamk.net:33004/api/health` automatically with certificate verification enabled. **Backend and database are reachable** confirms the connection. Devices still uses offline demo data, and `LT-1042` should show West Quay Accounting.
+
+On Windows, verify the executable on the actual demo machine. Smart App Control blocked an earlier unsigned build. If the machine blocks the new build, record the result and use a build permitted by that machine's policy for the demo.
+
+## Build locally
+
+On the target OS, use Python 3.12 x64 in a virtual environment. From `client/`, run:
+
+```text
+python -m pip install ".[build]"
+python -m PyInstaller --noconfirm company-brain.spec
 ```
 
-Double-click `dist\Company Brain.exe`. The app uses the bundled public CA for `https://vamk.net:33004` and runs the health check on launch. **Check server connection** repeats the check. The lab endpoint currently exposes only `/api/health`.
+The shared recipe writes `dist/Company-Brain.exe` on Windows and `dist/Company-Brain` on Linux. For Linux build dependencies, see the [desktop workflow](../.github/workflows/desktop-build.yml). The certificate in `certificates/` is the public lab CA used for the demo endpoint. When the lab CA changes, update the public certificate and rebuild both packages.
+
+## Verification
+
+The workflow tests the bundled desktop startup, public CA loading, and the `LT-1042` demo fixture on Windows Server 2022 and Ubuntu 24.04 under X11. These are build-runner checks. For the release check, open each downloaded artifact on a teammate's PC and confirm the automatic HTTPS check succeeds without an SSH tunnel. Record the actual OS version and result here after the check.
+
+| Environment | Result |
+| --- | --- |
+| Windows 11 x64, build 26300 | Local packaged startup, demo lookup, and CA loading passed. The build session could not resolve the lab hostname. The live HTTPS check on the demo machine is pending. |
+| Ubuntu 24.04 x86-64 | Build and startup checks are pending the first GitHub Actions run. |
