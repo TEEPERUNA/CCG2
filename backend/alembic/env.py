@@ -1,11 +1,11 @@
 from logging.config import fileConfig
 
-from sqlalchemy import create_engine, pool
+from sqlalchemy import pool
 
 import app.models  # noqa: F401  registers every table on Base.metadata
 from alembic import context
 from app.config import DATABASE_URL
-from app.db import Base
+from app.db import Base, make_engine
 
 config = context.config
 if config.config_file_name is not None:
@@ -28,7 +28,7 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    engine = create_engine(DATABASE_URL, poolclass=pool.NullPool)
+    engine = make_engine(DATABASE_URL, poolclass=pool.NullPool)  # same UTF-8 settings as the API
     with engine.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata)
         with context.begin_transaction():

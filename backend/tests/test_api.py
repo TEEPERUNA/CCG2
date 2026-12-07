@@ -276,3 +276,12 @@ def test_friday_evening_scenario(client):
     guide = client.get("/api/guides/GUIDE-103", params={"on": FRIDAY}).json()
     assert guide["status"] == "published"
     assert date.fromisoformat(guide["as_of"]) == date(2026, 11, 20)
+
+
+def test_postgres_connections_use_utf8(monkeypatch):
+    import app.db as db
+
+    seen = {}
+    monkeypatch.setattr(db, "create_engine", lambda url, **kw: seen.update(kw))
+    db.make_engine("postgresql+psycopg://u:p@h/x")
+    assert seen["connect_args"] == {"client_encoding": "utf8"}

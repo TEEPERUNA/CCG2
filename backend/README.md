@@ -178,3 +178,24 @@ All responses are JSON unless noted otherwise. Errors return `{"detail": "..."}`
 ## Deploy on LXC 2
 
 See `deploy/company-brain-api.service`. Nginx (LXC 1) proxies `/api/` to `http://<lxc2>:8000`. PostgreSQL (LXC 3) should accept connections from LXC 2 only.
+
+### Database encoding must be UTF-8
+
+The sample data contains non-ASCII text, such as `08:00–16:00` in GUIDE-101. In a container where `LANG=C`, PostgreSQL creates new databases as `SQL_ASCII`. The API and Alembic force a UTF-8 connection, so they still work, but create the database with UTF-8 so that every tool, including `psql`, reads the text correctly:
+
+```sql
+CREATE DATABASE company_brain WITH ENCODING 'UTF8' LC_COLLATE 'C.UTF-8' LC_CTYPE 'C.UTF-8'
+  TEMPLATE template0 OWNER cb_migrate;
+```
+
+Check an existing database with `SHOW server_encoding;`. It should return `UTF8`. `SQL_ASCII` means the database was created without UTF-8.
+
+### Verify a deployment
+
+From `backend/` on any machine that can reach Nginx:
+
+```bash
+python -m scripts.verify_deploy https://10.0.3.104 --insecure     # self-signed certificate
+```
+
+It runs the acceptance checks of issues #8 and #14 and prints a Markdown checklist per issue to paste into the issue. CI runs the same checks against PostgreSQL in the `backend-postgres` job.
