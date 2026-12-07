@@ -1,6 +1,61 @@
 # Company Brain API examples
 
-Use these responses as mock data for the PySide6 screens. They come from the local FastAPI app seeded with the course sample data. The examples use 20 November 2026 so the agreement and guide selection stays consistent with the Friday-evening demo. In normal use, omit the date to use today in Europe/Helsinki.
+Use these responses as mock data for the PySide6 screens. They come from the FastAPI app seeded with the course sample data, and `backend/tests/test_api.py` checks the same behaviour. The examples use 20 November 2026 so the agreement and guide selection stays consistent with the Friday-evening demo. In normal use, omit the date to use today in Europe/Helsinki.
+
+## Contract rules
+
+### Base URL and paths
+The client stores one base URL, such as `http://127.0.0.1:8000` locally or the Nginx HTTPS address when deployed. Every path below, including `pdf_url`, is relative to that base URL.
+
+### Dates and times
+- Date-sensitive endpoints take `?on=YYYY-MM-DD`. Without it, the API uses today in Europe/Helsinki.
+- Only the customer record (`GET /api/customers/{id}`) and guide detail (`GET /api/guides/{id}`) return the date they used, in `as_of`. Agreement lists, the in-force agreement and guide search accept `on` but do not echo it, so the client keeps the date it sent.
+- Dates (`valid_from`, `effective_from` and so on) use the form `YYYY-MM-DD`.
+- `opened_at` always includes the Helsinki offset, for example `2026-11-20T17:30:00+02:00`, on both SQLite and PostgreSQL and whatever offset the imported value had. Parse it with `datetime.fromisoformat()` and display it as it is.
+
+### Fields that can be null
+
+| Response | Field | When it is null | What the UI shows |
+| --- | --- | --- | --- |
+| Ticket | `device_id` | Account or sign-in issues, such as HD-210 | "No laptop linked" |
+| Ticket details | `laptop` | Same as `device_id` | Hide the laptop section |
+| Ticket details | `resolution` | Ticket is still open (HD-230) | "Not resolved yet" |
+| Customer record | `agreement_in_force` | No agreement covers the date | "No agreement in force on <as_of>" |
+| Agreement | `staffed_hours`, `loan_laptop_coverage`, `after_hours_handling` | Section missing from the PDF | "See the PDF" |
+| Guide | `effective_until` | The version has no end date. Drafts also have none, so null alone does not mean "in force". | "No end date". Decide "in force" from `status` (`published` or `archived`, never `draft`) and the effective dates. |
+| Guide | `effective_from`, `updated` | `effective_from` is null for drafts; `updated` is often null | Leave empty |
+
+All other fields are always present and never null. Lists are always arrays, possibly empty (`[]`), and never null.
+
+### Empty list versus 404
+
+| Situation | Status | Body | What the UI does |
+| --- | --- | --- | --- |
+| A search finds nothing (`/api/laptops?query=`, `/api/customers?query=`, `/api/guides?query=`) | 200 | `[]` | "No results" message. Not an error. |
+| An ID that does not exist (`/api/laptops/{id}`, `/api/customers/{id}`, `/api/tickets/{id}`, `/api/agreements/{id}`, `/api/guides/{id}`, and their sub-lists such as `/api/laptops/{id}/tickets`) | 404 | `{"detail": "<text>"}` | Show `detail` to the user. |
+| A record that exists but has no rows (a laptop with no tickets) | 200 | `[]` | Empty table |
+| `/api/customers/{id}/agreements/in-force` when no agreement covers the date | 404 | `{"detail": "No agreement in force for CUST-003 on 2026-02-01"}` | "No agreement in force" |
+
+IDs are not case-sensitive: `lt-1042` finds `LT-1042`.
+
+### Errors
+
+| Status | Body | Cause | What the UI does |
+| --- | --- | --- | --- |
+| 404 | `{"detail": "<text>"}` (string) | Unknown ID | Show `detail` |
+| 422 | `{"detail": [ {...}, ... ]}` (list) | Invalid input, such as `on=friday` | Show "Invalid input" and log the list |
+| 503 | `{"status": "degraded", "database": "down"}` | Only `/api/health`: the API runs but cannot reach PostgreSQL | "Server is up, database is down" |
+| No response | – | Network, DNS, TLS or a stopped server (`httpx.RequestError`) | "Cannot reach the server" |
+
+Note that `detail` is a string for 404 but a list for 422.
+
+### Opening an agreement PDF
+1. Take `pdf_url` from the agreement, for example `/api/agreements/AGR-002-2026B/pdf`.
+2. Join it to the base URL: `httpx.URL(base_url).join(pdf_url)`, or `base_url.rstrip("/") + pdf_url`.
+3. Download it with `httpx.get(...)`. The response is `200` with `Content-Type: application/pdf`.
+4. Save the bytes to a temporary file named after `Content-Disposition` (`agr-002-2026b.pdf`) and open it with `QDesktopServices.openUrl(QUrl.fromLocalFile(path))`.
+
+Do not open `pdf_url` directly in the browser without the base URL, because it is a relative path.
 
 ### Laptop lookup
 
@@ -81,9 +136,9 @@ Use these arrays to populate the customer screen. The API sets each agreement's 
     "after_hours_handling": "The duty technician handles urgent laptop failures reported outside staffed hours. A blocked employee with no usable work device qualifies for escalation."
   },
   "tickets": [
-    {"ticket_id": "HD-230", "customer_id": "CUST-002", "device_id": "LT-1042", "opened_at": "2026-11-20T17:30:00", "title": "Laptop fails on Friday evening", "status": "open"},
-    {"ticket_id": "HD-218", "customer_id": "CUST-002", "device_id": "LT-1042", "opened_at": "2026-11-13T14:05:00", "title": "Laptop will not start", "status": "resolved"},
-    {"ticket_id": "HD-214", "customer_id": "CUST-002", "device_id": "LT-1043", "opened_at": "2026-11-09T13:20:00", "title": "USB-C dock disconnects", "status": "resolved"}
+    {"ticket_id": "HD-230", "customer_id": "CUST-002", "device_id": "LT-1042", "opened_at": "2026-11-20T17:30:00+02:00", "title": "Laptop fails on Friday evening", "status": "open"},
+    {"ticket_id": "HD-218", "customer_id": "CUST-002", "device_id": "LT-1042", "opened_at": "2026-11-13T14:05:00+02:00", "title": "Laptop will not start", "status": "resolved"},
+    {"ticket_id": "HD-214", "customer_id": "CUST-002", "device_id": "LT-1043", "opened_at": "2026-11-09T13:20:00+02:00", "title": "USB-C dock disconnects", "status": "resolved"}
   ]
 }
 ```
@@ -94,8 +149,8 @@ Use these arrays to populate the customer screen. The API sets each agreement's 
 
 ```json
 [
-  {"ticket_id": "HD-230", "customer_id": "CUST-002", "device_id": "LT-1042", "opened_at": "2026-11-20T17:30:00", "title": "Laptop fails on Friday evening", "status": "open"},
-  {"ticket_id": "HD-218", "customer_id": "CUST-002", "device_id": "LT-1042", "opened_at": "2026-11-13T14:05:00", "title": "Laptop will not start", "status": "resolved"}
+  {"ticket_id": "HD-230", "customer_id": "CUST-002", "device_id": "LT-1042", "opened_at": "2026-11-20T17:30:00+02:00", "title": "Laptop fails on Friday evening", "status": "open"},
+  {"ticket_id": "HD-218", "customer_id": "CUST-002", "device_id": "LT-1042", "opened_at": "2026-11-13T14:05:00+02:00", "title": "Laptop will not start", "status": "resolved"}
 ]
 ```
 
@@ -110,7 +165,7 @@ Select a ticket to load its description and resolution. A ticket such as HD-210 
   "ticket_id": "HD-218",
   "customer_id": "CUST-002",
   "device_id": "LT-1042",
-  "opened_at": "2026-11-13T14:05:00",
+  "opened_at": "2026-11-13T14:05:00+02:00",
   "title": "Laptop will not start",
   "status": "resolved",
   "description": "No startup screen and no charging light when docked.",
@@ -209,6 +264,115 @@ Render content_md as Markdown. Some guides use links such as guide:GUIDE-103, wh
 }
 ```
 
+### Ticket without a laptop
+
+**GET /api/tickets/HD-210**
+
+Account and sign-in tickets have no laptop. `device_id` and `laptop` are null, and the customer is still present.
+
+```json
+{
+  "ticket_id": "HD-210",
+  "customer_id": "CUST-003",
+  "device_id": null,
+  "opened_at": "2026-11-03T10:10:00+02:00",
+  "title": "Sign-in problem after a phone change",
+  "status": "resolved",
+  "description": "Employee could not use their previous authentication method.",
+  "resolution": "Transferred the case to the account support team, which restored access after identity verification.",
+  "customer": {
+    "customer_id": "CUST-003",
+    "organisation_name": "Harbour Room Events",
+    "support_email": "it@harbourroom.example",
+    "site": "Event Office"
+  },
+  "laptop": null
+}
+```
+
+### Open ticket without a resolution
+
+**GET /api/tickets/HD-230**
+
+```json
+{
+  "ticket_id": "HD-230",
+  "customer_id": "CUST-002",
+  "device_id": "LT-1042",
+  "opened_at": "2026-11-20T17:30:00+02:00",
+  "title": "Laptop fails on Friday evening",
+  "status": "open",
+  "description": "Laptop stays off with an approved charger connected directly. Customer needs a loan laptop for Monday morning. No loan unit has been allocated.",
+  "resolution": null,
+  "customer": {
+    "customer_id": "CUST-002",
+    "organisation_name": "West Quay Accounting",
+    "support_email": "it@westquay.example",
+    "site": "Central Office"
+  },
+  "laptop": {
+    "device_id": "LT-1042",
+    "customer_id": "CUST-002",
+    "manufacturer": "Dell",
+    "model": "Latitude 5450",
+    "serial_number": "EI-SAMPLE-1042",
+    "operating_system": "Windows 11 Pro",
+    "site": "Central Office",
+    "status": "in_repair"
+  }
+}
+```
+
+### No agreement in force
+
+**GET /api/customers/CUST-003/agreements/in-force?on=2026-02-01** returns HTTP 404 because CUST-003's agreement starts on 1 March 2026.
+
+```json
+{
+  "detail": "No agreement in force for CUST-003 on 2026-02-01"
+}
+```
+
+For the same date, **GET /api/customers/CUST-003?on=2026-02-01** returns HTTP 200 with `"agreement_in_force": null` and the agreement listed with `"in_force": false`.
+
+### Guide version history
+
+**GET /api/guides/GUIDE-101/versions**
+
+Lists every version, including archived and draft ones. Label drafts clearly, because they never take effect.
+
+```json
+[
+  {
+    "guide_id": "GUIDE-101",
+    "version": "1.0",
+    "title": "Loan device policy",
+    "status": "archived",
+    "effective_from": "2026-01-01",
+    "effective_until": "2026-11-15",
+    "updated": null
+  },
+  {
+    "guide_id": "GUIDE-101",
+    "version": "2.0",
+    "title": "Loan device policy",
+    "status": "published",
+    "effective_from": "2026-11-16",
+    "effective_until": null,
+    "updated": null
+  },
+  {
+    "guide_id": "GUIDE-101",
+    "version": "3.0",
+    "title": "Loan device policy",
+    "status": "draft",
+    "effective_from": null,
+    "effective_until": null,
+    "updated": "2026-11-19"
+  }
+]
+```
+
 ### Empty search and unknown laptop
 
 **GET /api/laptops?query=LT-0000** returns HTTP 200 with an empty list.
@@ -222,3 +386,51 @@ Render content_md as Markdown. Some guides use links such as guide:GUIDE-103, wh
 ```json
 {"detail": "Laptop LT-0000 not found"}
 ```
+
+### Validation error
+
+**GET /api/customers/CUST-002?on=friday** returns HTTP 422. Here `detail` is a list, not a string.
+
+```json
+{
+  "detail": [
+    {
+      "type": "date_from_datetime_parsing",
+      "loc": [
+        "query",
+        "on"
+      ],
+      "msg": "Input should be a valid date or datetime, input is too short",
+      "input": "friday",
+      "ctx": {
+        "error": "input is too short"
+      }
+    }
+  ]
+}
+```
+
+### Health
+
+**GET /api/health** returns HTTP 200 when the API and the database work.
+
+```json
+{
+  "status": "ok",
+  "database": "ok"
+}
+```
+
+If the database is unreachable, it returns HTTP 503:
+
+```json
+{"status": "degraded", "database": "down"}
+```
+
+## Walkthrough checklist (issue #3 acceptance)
+
+- **LT-1042 and its owner:** `GET /api/laptops/LT-1042`. Show `device_id`, `manufacturer`, `model`, `status`, `site`, and the owner from `customer.customer_id` (CUST-002) and `customer.organisation_name` (West Quay Accounting). Load the ticket history from `GET /api/laptops/LT-1042/tickets`.
+- **`[]` versus 404:** an empty search returns 200 with `[]`, so show "No results". An unknown ID returns 404 with `{"detail": ...}`, so show the message.
+- **Ticket with `device_id: null`:** HD-210. Hide the laptop section, but still show `customer`.
+- **PDF:** join `pdf_url` to the configured base URL, download the bytes and open the saved file (see "Opening an agreement PDF").
+

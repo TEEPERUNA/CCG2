@@ -1,8 +1,10 @@
 """API contract. Share this module with the client so both sides use the same shapes."""
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
+
+from app.config import SUPPORT_TZ
 
 
 class ORM(BaseModel):
@@ -47,6 +49,16 @@ class TicketSummary(ORM):
     opened_at: datetime
     title: str
     status: str
+
+    @field_validator("opened_at")
+    @classmethod
+    def _helsinki(cls, v: datetime) -> datetime:
+        """Always Europe/Helsinki with an offset, e.g. 2026-11-20T17:30:00+02:00.
+
+        The database layer (models.TZDateTime) returns aware UTC or offset values; this only changes
+        how the same instant is written. A naive value is treated as UTC, like TZDateTime stores it.
+        """
+        return (v.replace(tzinfo=UTC) if v.tzinfo is None else v).astimezone(SUPPORT_TZ)
 
 
 class TicketDetail(TicketSummary):
