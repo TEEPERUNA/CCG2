@@ -4,14 +4,16 @@ FastAPI + SQLAlchemy 2 + PostgreSQL. Interactive docs at `/docs`, schema at `/op
 
 ## Run locally
 
-Use Python 3.12. Run these commands from the repository root. The local API uses a SQLite database file by default.
+Use Python 3.12. Start in the repository root. The local API uses a SQLite database file by default.
 
 ### Windows PowerShell
 
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and open a new PowerShell window where `uv --version` works. uv can download Python 3.12 when needed.
+
 ```powershell
-cd backend
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+Set-Location backend
+uv venv --python 3.12 .venv
+uv pip install --python .\.venv\Scripts\python.exe -e ".[dev]"
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
@@ -26,7 +28,7 @@ python3.12 -m venv .venv
 
 Open [the health endpoint](http://127.0.0.1:8000/api/health) and expect `{"status":"ok","database":"ok"}`. The [API documentation](http://127.0.0.1:8000/docs) is available while the server is running.
 
-To load the course data into a fresh local database, run `python -m scripts.seed_dev ../sample-data` from `backend/` using the virtual environment's Python. Run `python -m pytest -q`, `python -m ruff check .`, and `python -m ruff format --check .` there to repeat the backend CI checks.
+To load the course data into a fresh local SQLite database, run `python -m scripts.seed_dev ../sample-data` from `backend/` using the virtual environment's Python. Run `python -m pytest -q`, `python -m ruff check .`, and `python -m ruff format --check .` there to repeat the backend CI checks. On Windows, use `.\.venv\Scripts\python.exe` in place of `python` in these commands.
 
 ### One-time reset for existing local SQLite data
 
@@ -44,48 +46,70 @@ local SQLite data.
 
 ### Local PostgreSQL development
 
-Alembic uses the SQLAlchemy models in `app/models.py` and the same `DATABASE_URL` as the API. Run these commands from `backend/` after installing the dependencies in `.venv`. For the course lab, see the [deployment instructions](../deployment/README.md).
+Start Docker Desktop on Windows or make sure Docker Engine is running on Linux. Run these commands from `backend/` after installing the dependencies in `.venv`. The course sample files should be available at `../sample-data`. For the course lab, see the [deployment instructions](../deployment/README.md).
 
-1. Start a fresh local PostgreSQL database.
+1. Start PostgreSQL. Create the local test container the first time.
 
    ```text
-   docker run -d --name cb-pg -e POSTGRES_USER=cb_api -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=company_brain -p 127.0.0.1:5432:5432 postgres:16
-   docker exec cb-pg pg_isready -h 127.0.0.1 -U cb_api -d company_brain
+   docker run -d --name cb-pg-local -e POSTGRES_USER=cb_api -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=company_brain -p 127.0.0.1:5433:5432 postgres:16
    ```
 
-   Repeat the readiness check until it reports `accepting connections`.
+   If it already exists, reuse it with `docker start cb-pg-local`. If you used the previous `cb-pg` name, substitute it in the Docker commands below and use that container's existing credentials and database name if they differ.
 
-2. Set the database URL, apply the migration, and import the sample data. Stop any running local API before restarting it with the PostgreSQL URL.
+   ```text
+   docker exec cb-pg-local pg_isready -h 127.0.0.1 -U cb_api -d company_brain
+   docker port cb-pg-local 5432/tcp
+   ```
+
+   Repeat the readiness check until it reports `accepting connections`. The port command should print `127.0.0.1:5433` for the container created above. If you reuse a container that publishes a different localhost port, use that port in `DATABASE_URL` below. PostgreSQL still listens on `5432` inside the container.
+
+2. Set `DATABASE_URL` in the current terminal and apply the migrations.
 
    **Windows PowerShell**
 
    ```powershell
-   $env:DATABASE_URL = "postgresql+psycopg://cb_api:dev@127.0.0.1:5432/company_brain"
-   .\.venv\Scripts\alembic.exe upgrade head
+   $env:DATABASE_URL = "postgresql+psycopg://cb_api:dev@127.0.0.1:5433/company_brain"
+   .\.venv\Scripts\python.exe -m alembic upgrade head
+   ```
+
+   **Linux or macOS**
+
+   ```bash
+   export DATABASE_URL="postgresql+psycopg://cb_api:dev@127.0.0.1:5433/company_brain"
+   .venv/bin/alembic upgrade head
+   ```
+
+3. After the migrations succeed, import the sample data once into a fresh, empty database. If the database is already seeded, skip to verification.
+
+   **Windows PowerShell**
+
+   ```powershell
    .\.venv\Scripts\python.exe -m scripts.seed_dev ../sample-data --data-only
    ```
 
    **Linux or macOS**
 
    ```bash
-   export DATABASE_URL="postgresql+psycopg://cb_api:dev@127.0.0.1:5432/company_brain"
-   .venv/bin/alembic upgrade head
    .venv/bin/python -m scripts.seed_dev ../sample-data --data-only
    ```
 
-   Import once into the fresh database. A second run fails on duplicate keys and rolls back.
-
-3. Verify that the query returns `CUST-002 | 1 | 1 | 1`.
+4. Verify the import using `psql` inside the container. This query should return `LT-1042 | CUST-002`.
 
    ```text
-   docker exec cb-pg psql -U cb_api -d company_brain -c "SELECT
+   docker exec cb-pg-local psql -U cb_api -d company_brain -c "SELECT device_id, customer_id FROM laptops WHERE device_id = 'LT-1042';"
+   ```
+
+   To check the sample ticket, agreement, and guide records as well, run the following query and expect `CUST-002 | 1 | 1 | 1`.
+
+   ```text
+   docker exec cb-pg-local psql -U cb_api -d company_brain -c "SELECT
      (SELECT customer_id FROM laptops WHERE device_id='LT-1042') AS lt1042_owner,
      (SELECT count(*) FROM support_tickets WHERE ticket_id='HD-218') AS hd218,
      (SELECT count(*) FROM support_agreements WHERE agreement_id='AGR-002-2026B') AS agr,
      (SELECT count(*) FROM guide_versions WHERE guide_id='GUIDE-103') AS guide103;"
    ```
 
-4. Start the API using the command for your platform above, from the shell where you set `DATABASE_URL`.
+5. To run the API against PostgreSQL, stop any running local API and use the Uvicorn command for your platform above in the same terminal where you set `DATABASE_URL`.
 
 **Changing the models.** Edit `app/models.py`, then use your virtual environment's Alembic to run
 `alembic revision --autogenerate -m "<what changed>"`. Review the generated file in
