@@ -6,8 +6,6 @@ FastAPI + SQLAlchemy 2 + PostgreSQL. Interactive docs at `/docs`, schema at `/op
 
 Use Python 3.12. Run these commands from the repository root. The local API uses a SQLite database file by default.
 
-To configure a different database, copy [`.env.example`](../.env.example) to `.env` in the repository root. The API, Alembic, and sample-data importer use its `DATABASE_URL` unless one is already set in the process environment. Keep real credentials in the ignored `.env` file or in the lab's `/etc/company-brain.env` for systemd.
-
 ### Windows PowerShell
 
 ```powershell
@@ -34,8 +32,8 @@ To load the course data into a fresh local database, run `python -m scripts.seed
 
 If you seeded the local SQLite database before ticket timestamps were stored as UTC, old tickets
 can display the wrong time. From `backend/`, run the command below once using the virtual
-environment's Python. Before resetting, verify that the effective `DATABASE_URL` points
-to the default local SQLite file (`backend/company_brain_dev.db`) or another disposable SQLite database.
+environment's Python. Leave `DATABASE_URL` unset to use the default local file
+(`backend/company_brain_dev.db`).
 
 ```bash
 python -m scripts.seed_dev ../sample-data --reset
