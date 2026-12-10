@@ -120,8 +120,8 @@ def main() -> int:
         lab_ca = Path.home() / LAB_CA_NAME
 
     app = QApplication([])
-    default_url = LAB_API_URL if lab_ca is not None else DEFAULT_API_URL
-    api_url = LAB_API_URL if args.lab else os.getenv("COMPANY_BRAIN_API_URL", default_url)
+    default_url = LAB_API_URL if args.lab or lab_ca is not None else DEFAULT_API_URL
+    api_url = os.getenv("COMPANY_BRAIN_API_URL") or default_url
     window = HealthWindow(api_url, lab_ca)
     window.show()
     if args.smoke_test:

@@ -126,7 +126,45 @@ A packet capture on LXC 1 showed that both HTTP and TLS connection attempts to `
 
    Expect HTTP 200 with both health fields set to `ok`. Once verified, run `systemctl disable apache2` and confirm Nginx is enabled with `systemctl is-enabled nginx`. To roll back, remove the direct site symlink from `sites-enabled`, validate and reload Nginx, then run `systemctl enable --now apache2`.
 
-The direct HTTPS configuration exposes only `/api/health`. The other API routes need access control before they can be exposed on the lab web port. For the Windows handoff, share `https://vamk.net:33004` and the public lab CA certificate. Set `COMPANY_BRAIN_API_URL` to that base URL and `SSL_CERT_FILE` to the local public CA file.
+### Direct Windows laptop lookup
+
+The repository template forwards `/api/health`. On the lab deployment, add the following
+block inside the direct listener's `server` block, alongside the health route. Replace
+`APPROVED_DEMO_VPN_IP` with the full IPv4 source address verified for the demo PC in the
+Nginx access log. Keep the actual address in the LXC 1 configuration.
+
+```nginx
+location ~ ^/api/laptops/[A-Za-z0-9-]+$ {
+    allow APPROVED_DEMO_VPN_IP/32;
+    deny all;
+
+    limit_except GET {
+        deny all;
+    }
+
+    proxy_pass http://10.0.3.105:8000;
+}
+```
+
+Run `nginx -t && systemctl reload nginx` on LXC 1. This allows GET and HEAD for exact laptop
+lookups from the verified VPN exit address. The health endpoint remains available as a
+separate check.
+
+From the approved Windows demo connection, close the SSH tunnel and run:
+
+```powershell
+$ca = "$env:USERPROFILE\company-brain-ca.crt"
+curl.exe -i --ssl-revoke-best-effort --cacert "$ca" https://vamk.net:33004/api/laptops/LT-1042
+curl.exe -i --ssl-revoke-best-effort --cacert "$ca" https://vamk.net:33004/api/laptops/LT-0000
+```
+
+Expect HTTP 200 with West Quay Accounting for `LT-1042` and FastAPI's JSON 404 for `LT-0000`.
+Repeat the `LT-1042` request from outside the allowlist and expect HTTP 403.
+
+For the handoff, give the teammate the direct URL and the
+[Windows client instructions](../client/README.md#open-the-packaged-lab-app).
+The package includes the public CA. For a source checkout, set `COMPANY_BRAIN_API_URL` to
+`https://vamk.net:33004` and `COMPANY_BRAIN_CA_FILE` to the local public CA file.
 
 ## Windows HTTPS check through the tunnel
 
@@ -149,9 +187,9 @@ After [installing the desktop client](../client/README.md), open PowerShell in t
 
 ```powershell
 $env:COMPANY_BRAIN_API_URL = 'https://127.0.0.1:8443'
-$env:SSL_CERT_FILE = Join-Path $env:USERPROFILE 'company-brain-ca.crt'
-if (-not (Test-Path -LiteralPath $env:SSL_CERT_FILE -PathType Leaf)) {
-    throw "Copy the public lab CA certificate to $env:SSL_CERT_FILE first."
+$env:COMPANY_BRAIN_CA_FILE = Join-Path $env:USERPROFILE 'company-brain-ca.crt'
+if (-not (Test-Path -LiteralPath $env:COMPANY_BRAIN_CA_FILE -PathType Leaf)) {
+    throw "Copy the public lab CA certificate to $env:COMPANY_BRAIN_CA_FILE first."
 }
 .\.venv\Scripts\company-brain-client.exe
 ```

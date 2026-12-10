@@ -57,6 +57,7 @@ jobs:
         run: |
           python -c "import os, sys; from pathlib import Path; pem = chr(10).join(os.environ['COMPANY_BRAIN_CA_PEM'].splitlines()).strip(); pem or sys.exit('Set the repository Actions variable COMPANY_BRAIN_CA_PEM to the public lab CA.'); Path(os.environ['COMPANY_BRAIN_CA_FILE']).write_text(pem + chr(10), encoding='ascii', newline=chr(10))"
           python -m pip install ".[build]"
+          python -m unittest discover -s tests
           python -m PyInstaller --noconfirm company-brain.spec
 
       - name: Test Windows bundle startup

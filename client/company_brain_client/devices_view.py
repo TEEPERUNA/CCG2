@@ -118,9 +118,10 @@ class DevicesView(QWidget):
         if generation != self.lookup_generation:
             return
         try:
-            values = {**laptop, "owner": laptop["customer"]["organisation_name"]}
-            for key in self.detail_values:
-                values[key]
+            fields = {**laptop, "owner": laptop["customer"]["organisation_name"]}
+            values = {key: fields[key] for key in self.detail_values}
+            if not all(isinstance(value, str) for value in values.values()):
+                raise TypeError("Laptop details must be strings")
         except (KeyError, TypeError):
             self.show_error("Connection error: The API returned an invalid laptop response.", generation)
             return

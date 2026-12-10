@@ -17,9 +17,17 @@ In **Devices**, enter `LT-1042` and click **Search**. The details should show a 
 
 ## Check the live server
 
-Start the API using the [backend setup instructions](../backend/README.md), then launch the client and click **Check server connection**. The default backend address is `http://127.0.0.1:8000`. Set `$env:COMPANY_BRAIN_API_URL` before launching to use a different base URL, such as the Nginx HTTPS address.
+For local development, start the API using the [backend setup instructions](../backend/README.md). A source checkout without lab settings uses `http://127.0.0.1:8000`. Set `COMPANY_BRAIN_API_URL` before launching to choose another base URL.
 
-For HTTPS using a private or lab certificate authority, set `$env:COMPANY_BRAIN_CA_FILE` to the PEM certificate path before launching. The app also uses `company-brain-ca.crt` from the packaged app or the Windows user directory for `--lab`.
+To use the shared deployment from a Windows source checkout on the approved demo connection, set the HTTPS URL and the path to the public lab CA before launching:
+
+```powershell
+$env:COMPANY_BRAIN_API_URL = 'https://vamk.net:33004'
+$env:COMPANY_BRAIN_CA_FILE = "$env:USERPROFILE\company-brain-ca.crt"
+.\.venv\Scripts\company-brain-client.exe
+```
+
+Click **Check server connection** to verify health, then search for `LT-1042` in **Devices** to verify lookup. If health passes and Devices reports HTTP 403, reconnect to the school VPN and confirm with the deployment owner that Nginx sees the approved VPN exit address.
 
 ## Open the lab app from a Windows shortcut
 
@@ -37,10 +45,10 @@ Open [Desktop builds in GitHub Actions](https://github.com/TEEPERUNA/CCG2/action
 
 | OS | Artifact | How to open |
 | --- | --- | --- |
-| Windows 11 x64 | `Company-Brain-Windows-x64` | Extract the download and double-click `Company-Brain-Windows.exe`. |
+| Windows 11 x64 | `Company-Brain-Windows-x64` | Connect to the school VPN from the approved demo PC, extract the download, and double-click `Company-Brain-Windows.exe`. |
 | Ubuntu 24.04 desktop x86-64 | `Company-Brain-Linux-x86_64` | Extract the download and the included `.tar.gz` on your Linux filesystem. Open `Company-Brain` from the extracted folder. |
 
-The packages include Python and the public lab CA. They open the desktop window and check `https://vamk.net:33004/api/health` automatically with certificate verification enabled. **Backend and database are reachable** confirms the connection. Enter `LT-1042` in Devices to load its deployed API record and show West Quay Accounting.
+The packages include Python and the public lab CA. They open the desktop window and check `https://vamk.net:33004/api/health` automatically with certificate verification enabled. On the approved demo connection, enter `LT-1042` in **Devices** to load West Quay Accounting. The direct connection works with the SSH tunnel closed. If you previously set `COMPANY_BRAIN_API_URL` to a tunnel URL, clear that override before launching the package.
 
 On Windows, verify the executable on the actual demo machine. Smart App Control blocked an earlier unsigned build. If the machine blocks the new build, record the result and use a build permitted by that machine's policy for the demo.
 
@@ -59,9 +67,14 @@ For CI, a repository maintainer sets the `COMPANY_BRAIN_CA_PEM` Actions variable
 
 ## Verification
 
-The workflow tests the bundled desktop startup and public CA loading on Windows Server 2022 and Ubuntu 24.04 under X11. These are build-runner checks. For the release check, open each downloaded artifact on a teammate's PC, confirm the automatic HTTPS check succeeds, and verify `LT-1042` loads through the deployed API. Record the actual OS version and result here after the check.
+The workflow tests the API client's error handling, bundled desktop startup, and public CA loading on Windows Server 2022 and Ubuntu 24.04 under X11. For the Windows release check, use the actual demo machine with the VPN connected and the SSH tunnel closed. Record the build and results in [issue #9](https://github.com/TEEPERUNA/CCG2/issues/9).
+
+| Action | Expected result |
+| --- | --- |
+| Search for `LT-1042` | Displays West Quay Accounting. |
+| Search for `LT-0000` | Displays `Laptop not found`. |
+| Relaunch with `COMPANY_BRAIN_API_URL` set to an unreachable test address, then search | Displays a connection error. Clear the override after the test. |
 
 | Environment | Result |
 | --- | --- |
-| Windows 11 x64, build 26300 | Local packaged startup, demo lookup, and CA loading passed. The build session could not resolve the lab hostname. The live HTTPS check on the demo machine is pending. |
-| Ubuntu 24.04 x86-64 | Build and startup checks are pending the first GitHub Actions run. |
+| Windows demo package | Record the three live results after running the package on the demo machine. |

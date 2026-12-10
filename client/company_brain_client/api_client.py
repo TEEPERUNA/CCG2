@@ -19,7 +19,8 @@ class ApiClient:
         self.ca_file = Path(ca_file) if ca_file is not None else None
 
     def get_laptop(self, device_id: str) -> dict:
-        url = f"{self.base_url}/api/laptops/{quote(device_id.strip(), safe='')}"
+        device_id = device_id.strip()
+        url = f"{self.base_url}/api/laptops/{quote(device_id, safe='')}"
         verify: bool | ssl.SSLContext = True
         if self.base_url.startswith("https://") and self.ca_file is not None:
             try:
@@ -29,13 +30,23 @@ class ApiClient:
 
         try:
             response = httpx.get(url, timeout=5.0, verify=verify)
-            if response.status_code == 404:
-                raise LaptopNotFoundError
             response.raise_for_status()
             payload = response.json()
         except httpx.HTTPStatusError as error:
+            response = error.response
+            media_type = response.headers.get("content-type", "").partition(";")[0].strip().lower()
+            if response.status_code == 404 and media_type == "application/json":
+                try:
+                    detail = response.json()
+                except ValueError:
+                    detail = None
+                if (
+                    isinstance(detail, dict)
+                    and detail.get("detail") == f"Laptop {device_id} not found"
+                ):
+                    raise LaptopNotFoundError from error
             raise ApiConnectionError(
-                f"The API returned HTTP {error.response.status_code}."
+                f"The API returned HTTP {response.status_code}."
             ) from error
         except (httpx.RequestError, httpx.InvalidURL) as error:
             raise ApiConnectionError("Could not reach the API.") from error
