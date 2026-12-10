@@ -1,0 +1,7 @@
+device_id,customer_id,manufacturer,model,serial_number,operating_system,site,status
+LT-1031,CUST-001,Dell,Latitude 7440,FX-1031,Windows 11 Pro,Main Street,active
+LT-1032,CUST-001,Lenovo,ThinkPad X1,FX-1032,Windows 11 Pro,Main Street,retired
+LT-1041,CUST-002,HP,ProBook 450,FX-1041,Windows 11 Pro,Harbour Street,active
+LT-1042,CUST-002,HP,ProBook 450,FX-1042,Windows 11 Pro,Harbour Street,in_repair
+LT-1043,CUST-002,Lenovo,ThinkPad E14,FX-1043,Ubuntu 24.04 LTS,Harbour Street,active
+LT-1051,CUST-003,Dell,Latitude 3550,FX-1051,Windows 11 Pro,Kitchen Office,active

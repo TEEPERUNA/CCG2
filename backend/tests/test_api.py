@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from scripts.seed_dev import ImportError_, load
-from tests.conftest import SAMPLE
+from tests.conftest import FIXTURES
 
 FRIDAY = "2026-11-20"
 
@@ -19,7 +19,7 @@ def test_health(client):
 @pytest.mark.parametrize(
     "q,expected",
     [
-        ("west quay", ["CUST-002"]),
+        ("pinecone", ["CUST-002"]),
         ("cust-003", ["CUST-003"]),
         ("", ["CUST-001", "CUST-003", "CUST-002"]),  # ordered by name
     ],
@@ -31,13 +31,13 @@ def test_customer_search(client, q, expected):
 
 def test_customer_record_has_everything(client):
     c = client.get("/api/customers/CUST-002", params={"on": FRIDAY}).json()
-    assert [x["device_id"] for x in c["laptops"]] == ["LT-1041", "LT-1042", "LT-1043", "LT-1044"]
+    assert [x["device_id"] for x in c["laptops"]] == ["LT-1041", "LT-1042", "LT-1043"]
     assert {a["agreement_id"]: a["in_force"] for a in c["agreements"]} == {
         "AGR-002-2026B": True,
         "AGR-002-2026A": False,
     }
     assert c["agreement_in_force"]["support_plan"] == "Premium"
-    assert "One loan laptop is included" in c["agreement_in_force"]["loan_laptop_coverage"]
+    assert "Includes one loan laptop" in c["agreement_in_force"]["loan_laptop_coverage"]
     assert [t["ticket_id"] for t in c["tickets"]] == ["HD-230", "HD-218", "HD-214"]
 
 
@@ -55,7 +55,7 @@ def test_bad_date_422(client):
 
 def test_laptop_lookup_shows_customer(client):
     lt = client.get("/api/laptops/lt-1042").json()  # case-insensitive
-    assert lt["customer"]["organisation_name"] == "West Quay Accounting"
+    assert lt["customer"]["organisation_name"] == "Pinecone Legal"
     assert lt["status"] == "in_repair"
 
 
@@ -188,8 +188,8 @@ def test_no_agreement_in_force(client):
 def test_compare_loan_eligibility(client):
     a1 = client.get("/api/customers/CUST-001/agreements/in-force", params={"on": FRIDAY}).json()
     a2 = client.get("/api/customers/CUST-002/agreements/in-force", params={"on": FRIDAY}).json()
-    assert "no loan entitlement" in a1["loan_laptop_coverage"]
-    assert "duty technician" in a2["after_hours_handling"]
+    assert "not part of this plan" in a1["loan_laptop_coverage"]
+    assert "on-call technician" in a2["after_hours_handling"]
 
 
 def test_pdf_download(client):
@@ -217,9 +217,9 @@ def test_after_hours_guide(client):
 @pytest.mark.parametrize(
     "on,version,office",
     [
-        ("2026-11-12", "1.0", "Office A"),
-        ("2026-11-16", "2.0", "Office B"),
-        ("2027-06-01", "2.0", "Office B"),  # the draft never takes effect
+        ("2026-11-12", "1.0", "Desk A"),
+        ("2026-11-16", "2.0", "Desk B"),
+        ("2027-06-01", "2.0", "Desk B"),  # the draft never takes effect
     ],
 )
 def test_pickup_location_over_time(client, on, version, office):
@@ -250,7 +250,7 @@ def test_importer_rejects_ticket_customer_mismatch(tmp_path):
 
     from app.db import Base, make_engine
 
-    shutil.copytree(SAMPLE, tmp_path / "s")
+    shutil.copytree(FIXTURES, tmp_path / "s")
     p = tmp_path / "s" / "data" / "support-tickets.json"
     tickets = json.loads(p.read_text())
     tickets[0]["device_id"] = "LT-1042"  # belongs to CUST-002, ticket is CUST-001
@@ -270,7 +270,7 @@ def test_friday_evening_scenario(client):
     cust = client.get(f"/api/customers/{laptop['customer_id']}", params={"on": FRIDAY}).json()
     agr = cust["agreement_in_force"]
     assert agr["agreement_id"] == "AGR-002-2026B"
-    assert "loan laptop is included" in agr["loan_laptop_coverage"]
+    assert "one loan laptop" in agr["loan_laptop_coverage"]
     history = client.get("/api/laptops/LT-1042/tickets").json()
     assert "HD-218" in [t["ticket_id"] for t in history]
     guide = client.get("/api/guides/GUIDE-103", params={"on": FRIDAY}).json()

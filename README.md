@@ -100,7 +100,7 @@ A customer calls at 17:30 on Friday 20 November 2026: laptop **LT-1042** will no
 | [`client/`](client/README.md) | PySide6 desktop client and API connection check |
 | [`deployment/`](https://github.com/TEEPERUNA/CCG2/tree/main/deployment) | Lab deployment guide, Nginx configurations, and environment template |
 | [`docs/`](docs/API_RESPONSE_EXAMPLES.md) | API response examples |
-| [`sample-data/`](sample-data/README.md) | Course-supplied sample data in CSV, JSON, PDF, and Markdown |
+| `sample-data/` | Not in the repository. Download the course data from the course portal, see [Get the course data](backend/README.md#get-the-course-data) |
 
 ## Quick start
 

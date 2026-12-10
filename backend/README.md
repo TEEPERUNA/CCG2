@@ -26,7 +26,13 @@ python3.12 -m venv .venv
 
 Open [the health endpoint](http://127.0.0.1:8000/api/health) and expect `{"status":"ok","database":"ok"}`. The [API documentation](http://127.0.0.1:8000/docs) is available while the server is running.
 
-To load the course data into a fresh local database, run `python -m scripts.seed_dev ../sample-data` from `backend/` using the virtual environment's Python. Run `python -m pytest -q`, `python -m ruff check .`, and `python -m ruff format --check .` there to repeat the backend CI checks.
+Run `python -m pytest -q`, `python -m ruff check .`, and `python -m ruff format --check .` from `backend/` to repeat the backend CI checks. The tests and CI use the small team-made dataset in `tests/fixtures/`, not the course data.
+
+### Get the course data
+
+The course dataset is not in this repository. Download the sample-data pack from the course portal and extract it as `sample-data/` in the repository root, next to `backend/`. It must contain `data/`, `agreements/` and `guides/`. Git ignores this folder, so never force-add it.
+
+To load it into a fresh local database, run `python -m scripts.seed_dev ../sample-data` from `backend/` using the virtual environment's Python. For PostgreSQL, see the steps below.
 
 ### One-time reset for existing local SQLite data
 

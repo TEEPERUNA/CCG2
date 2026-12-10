@@ -10,7 +10,7 @@ from app.db import Base, get_session, make_engine
 from app.main import app
 from scripts.seed_dev import load
 
-SAMPLE = Path(__file__).resolve().parents[2] / "sample-data"
+FIXTURES = Path(__file__).resolve().parent / "fixtures"  # team-made, see #26
 
 
 @pytest.fixture(scope="session")
@@ -18,7 +18,7 @@ def engine():
     eng = make_engine("sqlite://", poolclass=StaticPool)
     Base.metadata.create_all(eng)
     with Session(eng) as s:
-        load(s, SAMPLE)
+        load(s, FIXTURES)
     return eng
 
 
