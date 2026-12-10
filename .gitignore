@@ -9,3 +9,6 @@ __pycache__/
 /client/.windows-build/
 /client/build/
 /client/dist/
+
+# Course dataset: download from the course portal, never commit (#26)
+/sample-data/

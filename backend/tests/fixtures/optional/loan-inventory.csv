@@ -1,0 +1,3 @@
+loan_device_id,model,pickup_site,status,last_checked_at
+LOAN-301,HP ProBook 450,Desk B,available,2026-11-20T15:45:00+02:00
+LOAN-302,Dell Latitude 3550,Desk B,in_use,2026-11-20T15:45:00+02:00

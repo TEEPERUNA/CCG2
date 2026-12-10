@@ -1,0 +1,52 @@
+[
+  {
+    "ticket_id": "HD-206",
+    "customer_id": "CUST-001",
+    "device_id": "LT-1032",
+    "opened_at": "2026-10-28T09:15:00+02:00",
+    "title": "Keyboard keys stick",
+    "description": "Several keys need to be pressed twice.",
+    "status": "resolved",
+    "resolution": "Replaced the keyboard under warranty."
+  },
+  {
+    "ticket_id": "HD-210",
+    "customer_id": "CUST-003",
+    "device_id": null,
+    "opened_at": "2026-11-03T10:10:00+02:00",
+    "title": "Password reset request",
+    "description": "User is locked out of their email account.",
+    "status": "resolved",
+    "resolution": "Reset the password after the manager confirmed the request."
+  },
+  {
+    "ticket_id": "HD-214",
+    "customer_id": "CUST-002",
+    "device_id": "LT-1043",
+    "opened_at": "2026-11-09T13:20:00+02:00",
+    "title": "System update fails",
+    "description": "The update stops with a disk space error.",
+    "status": "resolved",
+    "resolution": "Removed old kernels and installed the update."
+  },
+  {
+    "ticket_id": "HD-218",
+    "customer_id": "CUST-002",
+    "device_id": "LT-1042",
+    "opened_at": "2026-11-13T14:05:00+02:00",
+    "title": "Battery drains overnight",
+    "description": "The laptop is empty every morning although it was shut down.",
+    "status": "resolved",
+    "resolution": "Turned off fast startup in the power settings."
+  },
+  {
+    "ticket_id": "HD-230",
+    "customer_id": "CUST-002",
+    "device_id": "LT-1042",
+    "opened_at": "2026-11-20T17:30:00+02:00",
+    "title": "Laptop does not power on",
+    "description": "No lights with a working charger. The user needs a laptop on Monday.",
+    "status": "open",
+    "resolution": null
+  }
+]

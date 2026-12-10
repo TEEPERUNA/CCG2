@@ -66,7 +66,7 @@ jobs:
       - name: Migrate and seed (same steps as the server)
         run: |
           alembic upgrade head
-          python -m scripts.seed_dev ../sample-data --data-only
+          python -m scripts.seed_dev tests/fixtures --data-only
 
       - name: Verify issues 8 and 14 against PostgreSQL
         run: |
