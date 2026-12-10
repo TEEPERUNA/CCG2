@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 from company_brain_client.api_client import (
     ApiClient,
     ApiConnectionError,
+    ApiServerError,
     LaptopNotFoundError,
 )
 
@@ -32,6 +33,7 @@ class LookupSignals(QObject):
     found = Signal(object)
     not_found = Signal(str)
     connection_error = Signal(str)
+    server_error = Signal(str)
 
 
 class DeviceLookup(QRunnable):
@@ -45,9 +47,14 @@ class DeviceLookup(QRunnable):
         try:
             laptop = self.api_client.get_laptop(self.device_id)
         except LaptopNotFoundError:
-            self.signals.not_found.emit("Laptop not found")
+            self.signals.not_found.emit("Laptop not found.")
         except ApiConnectionError as error:
             self.signals.connection_error.emit(f"Connection error: {error}")
+        except ApiServerError as error:
+            self.signals.server_error.emit(f"Server error: {error}")
+        except Exception:
+            # Never leave the view stuck on "Loading laptop..." if something unexpected happens.
+            self.signals.server_error.emit("Server error: unexpected failure during lookup.")
         else:
             self.signals.found.emit(laptop)
 
@@ -109,7 +116,12 @@ class DevicesView(QWidget):
         self.lookups[generation] = lookup
         lookup.signals.found.connect(lambda laptop, g=generation: self.show_laptop(laptop, g))
         lookup.signals.not_found.connect(lambda message, g=generation: self.show_error(message, g))
-        lookup.signals.connection_error.connect(lambda message, g=generation: self.show_error(message, g))
+        lookup.signals.connection_error.connect(
+            lambda message, g=generation: self.show_error(message, g)
+        )
+        lookup.signals.server_error.connect(
+            lambda message, g=generation: self.show_error(message, g)
+        )
         QThreadPool.globalInstance().start(lookup)
 
     @Slot(object, int)
@@ -123,7 +135,9 @@ class DevicesView(QWidget):
             if not all(isinstance(value, str) for value in values.values()):
                 raise TypeError("Laptop details must be strings")
         except (KeyError, TypeError):
-            self.show_error("Connection error: The API returned an invalid laptop response.", generation)
+            self.show_error(
+                "Server error: The API returned an invalid laptop response.", generation
+            )
             return
         for key, label in self.detail_values.items():
             label.setText(values[key])

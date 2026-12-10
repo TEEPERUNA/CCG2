@@ -3,7 +3,12 @@ from unittest.mock import patch
 
 import httpx
 
-from company_brain_client.api_client import ApiClient, ApiConnectionError, LaptopNotFoundError
+from company_brain_client.api_client import (
+    ApiClient,
+    ApiConnectionError,
+    ApiServerError,
+    LaptopNotFoundError,
+)
 
 
 class ApiClientTests(unittest.TestCase):
@@ -27,7 +32,7 @@ class ApiClientTests(unittest.TestCase):
             with self.assertRaises(LaptopNotFoundError):
                 self.client.get_laptop("LT-0000")
 
-    def test_proxy_or_generic_route_not_found_is_a_connection_error(self) -> None:
+    def test_proxy_or_generic_route_not_found_is_a_server_error(self) -> None:
         responses = (
             httpx.Response(
                 404,
@@ -38,6 +43,11 @@ class ApiClientTests(unittest.TestCase):
             httpx.Response(404, json={"detail": "Not Found"}, request=self.request),
             httpx.Response(
                 404,
+                json={"detail": "Laptop LT-0001 not found"},
+                request=self.request,
+            ),
+            httpx.Response(
+                404,
                 text="{",
                 headers={"content-type": "application/json"},
                 request=self.request,
@@ -46,7 +56,7 @@ class ApiClientTests(unittest.TestCase):
         for response in responses:
             with self.subTest(body=response.text):
                 with patch("company_brain_client.api_client.httpx.get", return_value=response):
-                    with self.assertRaisesRegex(ApiConnectionError, "HTTP 404"):
+                    with self.assertRaisesRegex(ApiServerError, "HTTP 404"):
                         self.client.get_laptop("LT-0000")
 
     def test_unreachable_api_is_a_connection_error(self) -> None:
