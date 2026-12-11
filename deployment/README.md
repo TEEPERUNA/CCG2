@@ -37,9 +37,29 @@ The route lookup on LXC 1 for `10.0.3.105` selected `eth0` with source `10.0.3.1
 
 1. Verify the container assignments and private IPv4 addresses, then configure the traffic rules.
 2. Configure PostgreSQL on LXC 3 and create the database and logins.
-3. Verify the `cb_api` connection from LXC 2. Have A verify the migration login from the agreed host, then run the migration.
+3. Verify the `cb_api` connection from LXC 2. Have the data owner verify the migration login from the agreed host, then migrate and seed PostgreSQL.
 4. Configure FastAPI on LXC 2 and verify its health endpoint from LXC 1.
 5. Configure Nginx and run the Windows HTTPS check.
+
+### Migrate and seed PostgreSQL
+
+For a fresh deployment, confirm the `company_brain` database and migration login with the data owner. On the agreed migration host, use a checkout with `sample-data/` and install the backend dependencies in `.venv` using the [Linux setup instructions](../backend/README.md#linux-or-macos).
+
+From `backend/`, enter the migration login's `DATABASE_URL` when prompted. For a migration run from LXC 3, the URL is `postgresql+psycopg://cb_migrate:ENCODED_DB_PASSWORD@127.0.0.1:5432/company_brain`. Use the percent-encoded password and the agreed database address.
+
+```bash
+(
+    set -e
+    read -r -s -p 'Migration DATABASE_URL: ' DATABASE_URL
+    printf '\n'
+    : "${DATABASE_URL:?Enter the agreed PostgreSQL URL}"
+    export DATABASE_URL
+    .venv/bin/python -m alembic upgrade head
+    .venv/bin/python -m scripts.seed_dev ../sample-data --data-only
+)
+```
+
+Run the import once into fresh tables. For the existing shared deployment, use the [Windows walkthrough](#windows-teammate-walkthrough) to check the running services and seeded database connection.
 
 ## FastAPI on LXC 2
 
@@ -118,15 +138,22 @@ A packet capture on LXC 1 showed that both HTTP and TLS connection attempts to `
    ss -ltnp 'sport = :80'
    ```
 
-3. With the SSH tunnel closed, verify direct HTTPS from Windows. Use the same public CA file from the tunnel setup.
+3. Verify direct HTTPS from Windows using the walkthrough below. Once verified, run `systemctl disable apache2` and confirm Nginx is enabled with `systemctl is-enabled nginx`. To roll back, remove the direct site symlink from `sites-enabled`, validate and reload Nginx, then run `systemctl enable --now apache2`.
+
+The direct HTTPS configuration exposes only `/api/health`. The other API routes need access control before they can be exposed on the lab web port.
+
+## Windows teammate walkthrough
+
+1. On the Windows demo machine, close any lab SSH tunnel. Get the public lab CA from the deployment owner and save it as `company-brain-ca.crt` in your Windows user directory.
+2. In PowerShell, check the deployed HTTPS endpoint using the public CA for this request.
 
    ```powershell
    curl.exe -fi --ssl-revoke-best-effort --cacert "$env:USERPROFILE\company-brain-ca.crt" https://vamk.net:33004/api/health
    ```
 
-   Expect HTTP 200 with both health fields set to `ok`. Once verified, run `systemctl disable apache2` and confirm Nginx is enabled with `systemctl is-enabled nginx`. To roll back, remove the direct site symlink from `sites-enabled`, validate and reload Nginx, then run `systemctl enable --now apache2`.
-
-The direct HTTPS configuration exposes only `/api/health`. The other API routes need access control before they can be exposed on the lab web port. For the Windows handoff, share `https://vamk.net:33004` and the public lab CA certificate. Set `COMPANY_BRAIN_API_URL` to that base URL and `SSL_CERT_FILE` to the local public CA file.
+   Expect HTTP 200 and `{"status":"ok","database":"ok"}`. This checks Nginx over HTTPS and confirms that FastAPI can connect to PostgreSQL. Schannel's best-effort revocation option still checks the certificate chain and hostname.
+3. Follow the [packaged app instructions](../client/README.md#open-the-packaged-lab-app) and confirm that the app shows the same health URL and **Backend and database are reachable**.
+4. Record the tester, date, Windows version, Actions run used for the download, and both connection results in [issue #19](https://github.com/TEEPERUNA/CCG2/issues/19). Record any launch or connection error against the step where it occurred.
 
 ## Windows HTTPS check through the tunnel
 
@@ -169,3 +196,5 @@ Click **Check server connection** and look for **Backend and database are reacha
 | Windows curl reaches the direct HTTPS health endpoint | Passed. Nginx answered on `https://vamk.net:33004/api/health` with HTTP 200 and both health fields set to `ok`. |
 | Windows desktop client reaches the direct HTTPS endpoint | Passed. The client reported **Backend and database are reachable** using the direct URL and the public lab CA. |
 | Windows desktop client reaches the API and database | Passed on the laptop using its own SSH tunnel and a local copy of the public lab CA certificate. |
+| GitHub Actions backend CI | [Run 48610629351](https://github.com/TEEPERUNA/CCG2/actions/runs/48610629351) passed on `main` at `b1d9d5e`. |
+| Issue #19 teammate walkthrough | Pending a teammate's direct HTTPS and packaged client checks on the Windows demo machine. |
