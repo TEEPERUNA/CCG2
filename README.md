@@ -1,8 +1,11 @@
 # Company Brain
 
-Internal support app for **Ember Island IT Services** (fictional). A support technician can look up a laptop, find its customer and the support agreement in force, review past tickets, and open the current support guide.
+Internal support app for **Ember Island IT Services** (fictional). The goal is to help support technicians look up a laptop, find its customer and current support agreement, review past tickets, and open the current support guide.
 
-> Status: early development. The stack below is proposed and has to be confirmed by the whole team.
+## Current status
+
+- PostgreSQL contains the course sample data. FastAPI provides endpoints for customers, devices, tickets, support agreements, and guides.
+- The packaged desktop app checks the live server and database via `/api/health`. The Devices screen uses one bundled demo laptop, `LT-1042`. [Live device lookup is tracked in issue #9](https://github.com/TEEPERUNA/CCG2/issues/9).
 
 ## Architecture
 
@@ -19,7 +22,7 @@ flowchart LR
     A -- "SQL" --> D
 ```
 
-- Only Nginx (LXC 1) is reachable from the client network.
+- Nginx (LXC 1) is the application's entry point. The direct HTTPS address serves `/api/health`. Access to the deployed API's data endpoints goes through an SSH tunnel to Nginx.
 - The API (LXC 2) and the database (LXC 3) communicate over the private container network.
 - The client never connects to the database directly.
 
@@ -31,7 +34,7 @@ flowchart LR
 | API | Python + FastAPI, Pydantic |
 | Database access | SQLAlchemy 2 + Alembic |
 | Database | PostgreSQL (full-text search for guides) |
-| Reverse proxy | Nginx + self-signed TLS |
+| Reverse proxy | Nginx with TLS certificates signed by the project lab CA |
 | Quality | pytest + Ruff, GitHub Actions |
 | Project management | GitHub Projects board |
 | Deployment | Debian/Ubuntu LXC + systemd |
@@ -60,10 +63,10 @@ Each person owns one layer and also builds one feature through all layers (datab
 
 | Person | Layer | Container | Feature slice |
 | --- | --- | --- | --- |
-| A | Data and database: schema, Alembic migrations, importer, search indexes | LXC 3 | Tickets |
+| A (Juho) | Data and database: schema, Alembic migrations, importer, search indexes | LXC 3 | Tickets |
 | B (Erik) | Backend API: endpoints, business rules, OpenAPI docs, tests | LXC 2 | Agreements and PDFs |
-| C | Desktop client: views, API client, Markdown guide viewer | – | Guide search and version history |
-| D | Infra, DevOps and docs: Proxmox, network, Nginx, CI, board | LXC 1 | Loan inventory |
+| C (Teemu) | Desktop client: views, API client, Markdown guide viewer | – | Guide search and version history |
+| D (Stas) | Infra, DevOps and docs: Proxmox, network, Nginx, CI, board | LXC 1 | Loan inventory |
 
 ### Schedule
 
@@ -91,21 +94,30 @@ A customer calls at 17:30 on Friday 20 November 2026: laptop **LT-1042** will no
 
 ## Repository
 
-```
-company-brain/
-├── backend/       FastAPI app (LXC 2). See backend/README.md for the API docs.
-├── client/        PySide6 desktop client and API connection check
-├── deployment/    Nginx, systemd and container setup (to do)
-├── docs/          Architecture and deployment docs (to do)
-└── sample-data/   Course-supplied sample data (CSV, JSON, PDF, Markdown)
-```
+| Directory | Contents |
+| --- | --- |
+| [`backend/`](backend/README.md) | FastAPI app, database setup, API documentation, and systemd service unit |
+| [`client/`](client/README.md) | PySide6 desktop client and API connection check |
+| [`deployment/`](https://github.com/TEEPERUNA/CCG2/tree/main/deployment) | Lab deployment guide, Nginx configurations, and environment template |
+| [`docs/`](docs/API_RESPONSE_EXAMPLES.md) | API response examples |
+| [`sample-data/`](sample-data/README.md) | Course-supplied sample data in CSV, JSON, PDF, and Markdown |
 
 ## Quick start
+
+### Packaged lab demo
+
+1. Open a successful [Desktop builds run](https://github.com/TEEPERUNA/CCG2/actions/workflows/desktop-build.yml) and download the Windows or Linux artifact. On Windows, extract the ZIP and open `Company-Brain-Windows.exe`. See the [packaged app instructions](https://github.com/TEEPERUNA/CCG2/blob/main/client/README.md#open-the-packaged-lab-app) for Linux.
+2. The app checks `https://vamk.net:33004/api/health` with certificate verification enabled. **Backend and database are reachable** confirms the connection. This check works without an SSH tunnel.
+3. Open **Devices**, enter `LT-1042`, and click **Search**. The demo record shows a Dell Latitude 5450 owned by West Quay Accounting.
+
+See the [deployment guide](https://github.com/TEEPERUNA/CCG2/blob/main/deployment/README.md#windows-https-check-through-the-tunnel) to reach the deployed API's data endpoints over HTTPS through the tunnel.
+
+### Local development
 
 Use Python 3.12 to match CI. The backend and desktop client each have their own virtual environment and `pyproject.toml`.
 
 1. Start FastAPI locally with SQLite. See the [backend setup](backend/README.md#run-locally) for Windows and Linux commands and backend checks.
-2. In a second terminal, install and launch the [Windows desktop client](client/README.md#run-on-windows).
+2. In a second terminal, follow the [desktop client setup](client/README.md#run-the-mock-demo) to install and launch the client from source.
 3. Click **Check server connection**. The window should show **Backend and database are reachable.**
 
-The local connection check goes directly to FastAPI. The deployed client connects through Nginx, and FastAPI uses PostgreSQL.
+The local connection check goes directly to FastAPI at `http://127.0.0.1:8000`.
