@@ -32,6 +32,46 @@ class ApiClientTests(unittest.TestCase):
             with self.assertRaises(LaptopNotFoundError):
                 self.client.get_laptop("LT-0000")
 
+    def test_customer_search_uses_organisation_or_id_query(self) -> None:
+        customers = [{"customer_id": "CUST-002", "organisation_name": "West Quay Accounting"}]
+        request = httpx.Request("GET", "https://example.test/api/customers")
+        response = httpx.Response(200, json=customers, request=request)
+        with patch("company_brain_client.api_client.httpx.get", return_value=response) as get:
+            self.assertEqual(self.client.search_customers(" West Quay "), customers)
+        self.assertEqual(get.call_args.args[0], "https://example.test/api/customers")
+        self.assertEqual(get.call_args.kwargs["params"], {"query": "West Quay"})
+
+    def test_customer_record_and_ticket_detail_endpoints(self) -> None:
+        customer = {
+            "customer_id": "CUST-003",
+            "organisation_name": "Customer",
+            "laptops": [],
+            "agreements": [],
+            "tickets": [],
+        }
+        ticket = {
+            "ticket_id": "HD-210",
+            "device_id": None,
+            "laptop": None,
+            "description": "A ticket without a laptop.",
+            "resolution": None,
+        }
+        customer_request = httpx.Request(
+            "GET", "https://example.test/api/customers/CUST-003"
+        )
+        ticket_request = httpx.Request("GET", "https://example.test/api/tickets/HD-210")
+        responses = (
+            httpx.Response(200, json=customer, request=customer_request),
+            httpx.Response(200, json=ticket, request=ticket_request),
+        )
+        with patch("company_brain_client.api_client.httpx.get", side_effect=responses) as get:
+            self.assertEqual(self.client.get_customer("CUST-003"), customer)
+            self.assertEqual(self.client.get_ticket("HD-210"), ticket)
+        self.assertEqual(
+            [call.args[0] for call in get.call_args_list],
+            [str(customer_request.url), str(ticket_request.url)],
+        )
+
     def test_proxy_or_generic_route_not_found_is_a_server_error(self) -> None:
         responses = (
             httpx.Response(

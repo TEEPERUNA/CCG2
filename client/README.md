@@ -1,6 +1,7 @@
 # Company Brain desktop client
 
-The PySide6 client includes live Devices lookup and a separate server connection check.
+The PySide6 client includes live device lookup, customer search and records, ticket details, and a
+separate server connection check.
 
 ## Run the desktop client
 
@@ -14,6 +15,11 @@ python -m venv .venv
 ```
 
 In **Devices**, enter `LT-1042` and click **Search**. The details should show a Dell Latitude 5450 and the owner West Quay Accounting. Unknown IDs show `Laptop not found`; an unreachable or invalid API connection shows a connection error.
+
+Use **Customers** to search by organisation name or customer ID. Open a result to see its contact
+details, registered laptops, agreements, and tickets. The owner on a device record opens that
+customer directly. Select a ticket and choose **Open selected ticket** to read its description and
+resolution; tickets without a laptop or resolution are identified as such.
 
 ## Check the live server
 
@@ -73,6 +79,9 @@ The workflow tests the API client's error handling, bundled desktop startup, and
 | --- | --- |
 | Search for `LT-1042` | Displays West Quay Accounting. |
 | Search for `LT-0000` | Displays `Laptop not found`. |
+| Open the owner from `LT-1042` | Opens West Quay Accounting with its laptops, agreements, and tickets, including `HD-218`. |
+| Open `HD-218` | Displays the ticket description and resolution. |
+| Search for `CUST-003` and open `HD-210` | Displays its description and resolution state and identifies that it has no laptop. |
 | Relaunch with `COMPANY_BRAIN_API_URL` set to an unreachable test address, then search | Displays a connection error. Clear the override after the test. |
 
 | Environment | Result |
