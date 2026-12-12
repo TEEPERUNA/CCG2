@@ -1,3 +1,4 @@
+import re
 import ssl
 from pathlib import Path
 from urllib.parse import quote, urljoin, urlsplit
@@ -14,6 +15,10 @@ class ApiConnectionError(Exception):
 
 
 class ApiServerError(Exception):
+    pass
+
+
+class GuideNotFoundError(Exception):
     pass
 
 
@@ -38,6 +43,34 @@ def _is_expected_not_found_payload(response: httpx.Response, device_id: str) -> 
 
     expected_detail = f"Laptop {device_id.strip()} not found"
     return detail.strip().casefold() == expected_detail.casefold()
+
+
+def _is_expected_guide_not_found_payload(
+    response: httpx.Response, guide_id: str
+) -> bool:
+    content_type = (
+        response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    )
+    if content_type != "application/json" and not content_type.endswith("+json"):
+        return False
+
+    try:
+        data = response.json()
+    except ValueError:
+        return False
+
+    if not isinstance(data, dict):
+        return False
+
+    detail = data.get("detail")
+    if not isinstance(detail, str):
+        return False
+
+    normalized_id = guide_id.strip().upper()
+    detail = detail.strip().casefold()
+    return detail == f"guide {guide_id.strip()} not found".casefold() or detail.startswith(
+        f"no version of {normalized_id} was in force on ".casefold()
+    )
 
 
 class ApiClient:
@@ -148,6 +181,54 @@ class ApiClient:
     def get_ticket(self, ticket_id: str) -> dict:
         payload = self._get_payload(
             self._get_response(f"/api/tickets/{quote(ticket_id.strip(), safe='')}")
+        )
+        return self._require_object(payload)
+
+    def search_guides(self, query: str) -> list[dict]:
+        normalized_query = query.strip()
+        guide_id_match = re.fullmatch(
+            r"GUIDE\s*-?\s*(\d+)", normalized_query, flags=re.IGNORECASE
+        )
+        if guide_id_match:
+            guide_id = f"GUIDE-{guide_id_match.group(1)}"
+            try:
+                guide = self.get_guide(guide_id)
+            except GuideNotFoundError:
+                return []
+
+            required = ("guide_id", "title", "version", "status", "content_md")
+            if not all(isinstance(guide.get(key), str) for key in required):
+                raise ApiServerError("The API returned an invalid guide detail response.")
+            return [
+                {
+                    "guide_id": guide["guide_id"],
+                    "title": guide["title"],
+                    "version": guide["version"],
+                    "status": guide["status"],
+                    "snippet": guide["content_md"][:240],
+                }
+            ]
+
+        search_query = "" if normalized_query.casefold() == "guide" else normalized_query
+        payload = self._get_payload(
+            self._get_response("/api/guides", params={"query": search_query})
+        )
+        if not isinstance(payload, list) or not all(
+            isinstance(guide, dict) for guide in payload
+        ):
+            raise ApiServerError("The API returned an invalid guide search response.")
+        return payload
+
+    def get_guide(self, guide_id: str) -> dict:
+        guide_id = guide_id.strip()
+        response = self._get_response(
+            f"/api/guides/{quote(guide_id, safe='')}"
+        )
+        if response.status_code == 404:
+            if _is_expected_guide_not_found_payload(response, guide_id):
+                raise GuideNotFoundError(f"Guide {guide_id} not found.")
+        payload = self._get_payload(
+            response
         )
         return self._require_object(payload)
 
