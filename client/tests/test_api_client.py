@@ -1,3 +1,4 @@
+import ssl
 import unittest
 from unittest.mock import patch
 
@@ -71,6 +72,49 @@ class ApiClientTests(unittest.TestCase):
             [call.args[0] for call in get.call_args_list],
             [str(customer_request.url), str(ticket_request.url)],
         )
+
+    def test_download_agreement_pdf_resolves_url_against_configured_server(self) -> None:
+        pdf_content = b"%PDF-1.7\nexample"
+        request = httpx.Request(
+            "GET",
+            "https://example.test/api/agreements/AGR-002-2026B/pdf",
+        )
+        tls_context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        response = httpx.Response(
+            200,
+            content=pdf_content,
+            headers={"content-type": "application/pdf"},
+            request=request,
+        )
+        client = ApiClient("https://example.test/", "trusted-ca.crt")
+        with (
+            patch(
+                "company_brain_client.api_client.ssl.create_default_context",
+                return_value=tls_context,
+            ) as create_context,
+            patch("company_brain_client.api_client.httpx.get", return_value=response) as get,
+        ):
+            self.assertEqual(
+                client.download_agreement_pdf("/api/agreements/AGR-002-2026B/pdf"),
+                pdf_content,
+            )
+        create_context.assert_called_once_with(cafile="trusted-ca.crt")
+        self.assertEqual(get.call_args.args[0], str(request.url))
+        self.assertIs(get.call_args.kwargs["verify"], tls_context)
+
+    def test_download_agreement_pdf_rejects_external_urls_and_invalid_content(self) -> None:
+        with patch("company_brain_client.api_client.httpx.get") as get:
+            with self.assertRaisesRegex(ApiServerError, "outside the configured server"):
+                self.client.download_agreement_pdf("https://other.test/agreement.pdf")
+        get.assert_not_called()
+
+        request = httpx.Request(
+            "GET", "https://example.test/api/agreements/AGR-1/pdf"
+        )
+        response = httpx.Response(200, text="<html>Not a PDF</html>", request=request)
+        with patch("company_brain_client.api_client.httpx.get", return_value=response):
+            with self.assertRaisesRegex(ApiServerError, "invalid PDF"):
+                self.client.download_agreement_pdf("/api/agreements/AGR-1/pdf")
 
     def test_proxy_or_generic_route_not_found_is_a_server_error(self) -> None:
         responses = (
