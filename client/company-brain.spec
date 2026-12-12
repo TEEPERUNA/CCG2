@@ -15,9 +15,6 @@ try:
 except (OSError, ValueError) as error:
     raise SystemExit(f"Provide the public lab CA via COMPANY_BRAIN_CA_FILE ({ca_file}): {error}")
 
-data = [
-    (str(client / "tests" / "fixtures" / "laptop_lt_1042.json"), "tests/fixtures"),
-]
 binaries = []
 
 if sys.platform == "win32":
@@ -36,7 +33,7 @@ analysis = Analysis(
     [str(client / "company_brain_client" / "app.py")],
     pathex=[str(client)],
     binaries=binaries,
-    datas=data,
+    datas=[],
 )
 analysis.datas.append(("company-brain-ca.crt", str(ca_file.resolve()), "DATA"))
 

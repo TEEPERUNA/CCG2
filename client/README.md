@@ -1,10 +1,10 @@
 # Company Brain desktop client
 
-The PySide6 client includes an offline Devices demo and a separate server connection check.
+The PySide6 client includes live Devices lookup and a separate server connection check.
 
-## Run the mock demo
+## Run the desktop client
 
-With the backend stopped and Python 3.12 on your PATH, run the following from the repository root in Windows PowerShell. The editable install runs the client from this checkout, where the fixture is available.
+With Python 3.12 on your PATH and the API running, run the following from the repository root in Windows PowerShell.
 
 ```powershell
 cd client
@@ -13,11 +13,21 @@ python -m venv .venv
 .\.venv\Scripts\company-brain-client.exe
 ```
 
-In **Devices**, enter `LT-1042` and click **Search**. The details should show a Dell Latitude 5450 and the owner West Quay Accounting. Searching for an unknown ID clears the previous details. The demo reads [`laptop_lt_1042.json`](tests/fixtures/laptop_lt_1042.json) from disk.
+In **Devices**, enter `LT-1042` and click **Search**. The details should show a Dell Latitude 5450 and the owner West Quay Accounting. Unknown IDs show `Laptop not found`; an unreachable or invalid API connection shows a connection error.
 
 ## Check the live server
 
-Start the API using the [backend setup instructions](../backend/README.md), then launch the client and click **Check server connection**. The default backend address is `http://127.0.0.1:8000`. Set `$env:COMPANY_BRAIN_API_URL` before launching to use a different base URL, such as the Nginx HTTPS address.
+For local development, start the API using the [backend setup instructions](../backend/README.md). A source checkout without lab settings uses `http://127.0.0.1:8000`. Set `COMPANY_BRAIN_API_URL` before launching to choose another base URL.
+
+To use the shared deployment from a Windows source checkout on the approved demo connection, set the HTTPS URL and the path to the public lab CA before launching:
+
+```powershell
+$env:COMPANY_BRAIN_API_URL = 'https://vamk.net:33004'
+$env:COMPANY_BRAIN_CA_FILE = "$env:USERPROFILE\company-brain-ca.crt"
+.\.venv\Scripts\company-brain-client.exe
+```
+
+Click **Check server connection** to verify health, then search for `LT-1042` in **Devices** to verify lookup. If health passes and Devices reports HTTP 403, reconnect to the school VPN and confirm with the deployment owner that Nginx sees the approved VPN exit address.
 
 ## Open the lab app from a Windows shortcut
 
@@ -35,12 +45,12 @@ Open [Desktop builds in GitHub Actions](https://github.com/TEEPERUNA/CCG2/action
 
 | OS | Artifact | How to open |
 | --- | --- | --- |
-| Windows 11 x64 | `Company-Brain-Windows-x64` | Extract the download and double-click `Company-Brain-Windows.exe`. |
+| Windows 11 x64 | `Company-Brain-Windows-x64` | Connect to the school VPN from the approved demo PC, extract the download, and double-click `Company-Brain-Windows.exe`. |
 | Ubuntu 24.04 desktop x86-64 | `Company-Brain-Linux-x86_64` | Extract the download and the included `.tar.gz` on your Linux filesystem. Open `Company-Brain` from the extracted folder. |
 
-The packages include Python, the Devices demo data, and the public lab CA. The packaged app uses `https://vamk.net:33004` by default and checks `/api/health` automatically with certificate verification enabled. Open it from File Explorer for the standard lab setup. If you launch it from a terminal with `COMPANY_BRAIN_API_URL` already set, clear that override or set it to `https://vamk.net:33004` first.
+The packages include Python and the public lab CA. By default, they check `https://vamk.net:33004/api/health` automatically with certificate verification enabled. If `COMPANY_BRAIN_API_URL` is set, clear the override or set it to `https://vamk.net:33004` before launching.
 
-On the Windows demo machine, confirm the app displays `https://vamk.net:33004/api/health` under **Server connection**. Click **Check server connection** to repeat the check and look for **Backend and database are reachable**. The build's Devices lookup uses the bundled `LT-1042` example. For a separate HTTPS check using the public CA file, follow the [Windows teammate walkthrough](../deployment/README.md#windows-teammate-walkthrough).
+On the Windows demo machine, leave the SSH tunnel closed and confirm that **Server connection** displays the direct health URL. Click **Check server connection** to repeat the check and look for **Backend and database are reachable**. With the approved school VPN connection active, enter `LT-1042` in **Devices** to load West Quay Accounting from the deployed API. For a separate HTTPS check using the public CA file, follow the [Windows teammate walkthrough](../deployment/README.md#windows-teammate-walkthrough).
 
 On Windows, verify the executable on the actual demo machine. Smart App Control blocked an earlier unsigned build. If the machine blocks the new build, record the result and use a build permitted by that machine's policy for the demo.
 
@@ -59,10 +69,16 @@ For CI, a repository maintainer sets the `COMPANY_BRAIN_CA_PEM` Actions variable
 
 ## Verification
 
-The workflow tests the bundled desktop startup, public CA loading, and the `LT-1042` demo fixture on Windows Server 2022 and Ubuntu 24.04 under X11. These are build-runner checks. For the release check, open each downloaded artifact on a teammate's PC and confirm the automatic HTTPS check succeeds without an SSH tunnel. Record the actual OS version and result here after the check.
+The workflow tests the API client's error handling, bundled desktop startup, and public CA loading on Windows Server 2022 and Ubuntu 24.04 under X11. For the Windows release check, use the actual demo machine with the VPN connected and the SSH tunnel closed. Record the build and results in [issue #9](https://github.com/TEEPERUNA/CCG2/issues/9).
+
+| Action | Expected result |
+| --- | --- |
+| Search for `LT-1042` | Displays West Quay Accounting. |
+| Search for `LT-0000` | Displays `Laptop not found`. |
+| Relaunch with `COMPANY_BRAIN_API_URL` set to an unreachable test address, then search | Displays a connection error. Clear the override after the test. |
 
 | Environment | Result |
 | --- | --- |
-| Windows 11 x64, build 26300 | Local packaged startup, demo lookup, and CA loading passed. The build session could not resolve the lab hostname. The live HTTPS check on the demo machine is pending. |
-| Windows Server 2022 and Ubuntu 24.04 x86-64 build runners | [Desktop build run 48137630191](https://github.com/TEEPERUNA/CCG2/actions/runs/48137630191) passed both packaging jobs and published both artifacts. |
-| Windows demo machine, issue #19 teammate check | Pending. Record the Windows version, artifact run, and HTTPS result in [issue #19](https://github.com/TEEPERUNA/CCG2/issues/19). |
+| Windows Server 2022 and Ubuntu 24.04 x86-64 build runners | [Desktop build run 48954766139](https://github.com/TEEPERUNA/CCG2/actions/runs/48954766139) passed both packaging jobs on `main` at `2c1371c` and published both artifacts. |
+| Windows demo package, issue #9 | Record the three live lookup results above. |
+| Windows demo machine, issue #19 teammate check | Pending. Record the Windows version, artifact run, direct HTTPS result, and packaged client's health result in [issue #19](https://github.com/TEEPERUNA/CCG2/issues/19). |

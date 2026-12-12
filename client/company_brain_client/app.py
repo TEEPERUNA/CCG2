@@ -29,7 +29,7 @@ class HealthCheck(QRunnable):
     def run(self) -> None:
         try:
             verify = True
-            if self.url == f"{LAB_API_URL}/api/health" and self.lab_ca is not None:
+            if self.url.startswith("https://") and self.lab_ca is not None:
                 verify = ssl.create_default_context(cafile=str(self.lab_ca))
             response = httpx.get(self.url, timeout=5.0, verify=verify)
             response.raise_for_status()
@@ -71,7 +71,7 @@ class HealthWindow(QWidget):
         self.check_button.clicked.connect(self.check_backend)
 
         navigation = QTabWidget()
-        navigation.addTab(DevicesView(), "Devices")
+        navigation.addTab(DevicesView(api_url, lab_ca), "Devices")
         navigation.addTab(
             QLabel("Customer lookup is not available yet.", alignment=Qt.AlignmentFlag.AlignCenter),
             "Customers",
@@ -110,26 +110,24 @@ def main() -> int:
     parser.add_argument("--smoke-test", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
 
+    ca_override = os.getenv("COMPANY_BRAIN_CA_FILE")
     lab_ca = None
-    if BUNDLED_LAB_CA.is_file():
+    if ca_override:
+        lab_ca = Path(ca_override)
+    elif BUNDLED_LAB_CA.is_file():
         lab_ca = BUNDLED_LAB_CA
     elif args.lab:
         lab_ca = Path.home() / LAB_CA_NAME
 
     app = QApplication([])
-    default_url = LAB_API_URL if lab_ca is not None else DEFAULT_API_URL
-    api_url = LAB_API_URL if args.lab else os.getenv("COMPANY_BRAIN_API_URL", default_url)
+    default_url = LAB_API_URL if args.lab or lab_ca is not None else DEFAULT_API_URL
+    api_url = os.getenv("COMPANY_BRAIN_API_URL") or default_url
     window = HealthWindow(api_url, lab_ca)
     window.show()
     if args.smoke_test:
         if lab_ca is None:
             parser.error("The packaged lab CA is missing.")
         ssl.create_default_context(cafile=str(lab_ca))
-        devices = window.findChild(DevicesView)
-        devices.device_id_input.setText("LT-1042")
-        devices.search()
-        if devices.detail_values["owner"].text() != "West Quay Accounting":
-            parser.error("The packaged Devices demo data could not be loaded.")
         QTimer.singleShot(0, app.quit)
     elif lab_ca is not None:
         QTimer.singleShot(0, window.check_backend)
