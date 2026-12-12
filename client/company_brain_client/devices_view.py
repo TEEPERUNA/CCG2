@@ -1,7 +1,4 @@
-import json
-from pathlib import Path
-
-from PySide6.QtCore import Qt, Slot
+from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal, Slot
 from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
@@ -13,7 +10,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-FIXTURE_PATH = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "laptop_lt_1042.json"
+from company_brain_client.api_client import (
+    ApiClient,
+    ApiConnectionError,
+    ApiServerError,
+    LaptopNotFoundError,
+)
+
 DEVICE_FIELDS = (
     ("device_id", "Device ID"),
     ("manufacturer", "Manufacturer"),
@@ -26,9 +29,42 @@ DEVICE_FIELDS = (
 )
 
 
-class DevicesView(QWidget):
-    def __init__(self) -> None:
+class LookupSignals(QObject):
+    found = Signal(object)
+    not_found = Signal(str)
+    connection_error = Signal(str)
+    server_error = Signal(str)
+
+
+class DeviceLookup(QRunnable):
+    def __init__(self, api_client: ApiClient, device_id: str) -> None:
         super().__init__()
+        self.api_client = api_client
+        self.device_id = device_id
+        self.signals = LookupSignals()
+
+    def run(self) -> None:
+        try:
+            laptop = self.api_client.get_laptop(self.device_id)
+        except LaptopNotFoundError:
+            self.signals.not_found.emit("Laptop not found.")
+        except ApiConnectionError as error:
+            self.signals.connection_error.emit(f"Connection error: {error}")
+        except ApiServerError as error:
+            self.signals.server_error.emit(f"Server error: {error}")
+        except Exception:
+            # Never leave the view stuck on "Loading laptop..." if something unexpected happens.
+            self.signals.server_error.emit("Server error: unexpected failure during lookup.")
+        else:
+            self.signals.found.emit(laptop)
+
+
+class DevicesView(QWidget):
+    def __init__(self, api_url: str = "", ca_file=None) -> None:
+        super().__init__()
+        self.api_client = ApiClient(api_url or "http://127.0.0.1:8000", ca_file)
+        self.lookup_generation = 0
+        self.lookups: dict[int, DeviceLookup] = {}
         self.device_id_input = QLineEdit()
         device_id_label = QLabel("Device ID")
         device_id_label.setBuddy(self.device_id_input)
@@ -62,6 +98,9 @@ class DevicesView(QWidget):
 
     @Slot()
     def search(self) -> None:
+        self.lookup_generation += 1
+        generation = self.lookup_generation
+        self.search_button.setEnabled(True)
         self.message.clear()
         for value in self.detail_values.values():
             value.clear()
@@ -71,16 +110,44 @@ class DevicesView(QWidget):
             self.message.setText("Enter a device ID.")
             return
 
+        self.search_button.setEnabled(False)
+        self.message.setText("Loading laptop...")
+        lookup = DeviceLookup(self.api_client, device_id)
+        self.lookups[generation] = lookup
+        lookup.signals.found.connect(lambda laptop, g=generation: self.show_laptop(laptop, g))
+        lookup.signals.not_found.connect(lambda message, g=generation: self.show_error(message, g))
+        lookup.signals.connection_error.connect(
+            lambda message, g=generation: self.show_error(message, g)
+        )
+        lookup.signals.server_error.connect(
+            lambda message, g=generation: self.show_error(message, g)
+        )
+        QThreadPool.globalInstance().start(lookup)
+
+    @Slot(object, int)
+    def show_laptop(self, laptop: dict, generation: int) -> None:
+        self.lookups.pop(generation, None)
+        if generation != self.lookup_generation:
+            return
         try:
-            laptop = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            self.message.setText("Could not load the demo device data.")
+            fields = {**laptop, "owner": laptop["customer"]["organisation_name"]}
+            values = {key: fields[key] for key in self.detail_values}
+            if not all(isinstance(value, str) for value in values.values()):
+                raise TypeError("Laptop details must be strings")
+        except (KeyError, TypeError):
+            self.show_error(
+                "Server error: The API returned an invalid laptop response.", generation
+            )
             return
-
-        if device_id != laptop["device_id"]:
-            self.message.setText(f"No device found for {device_id}.")
-            return
-
-        values = {**laptop, "owner": laptop["customer"]["organisation_name"]}
         for key, label in self.detail_values.items():
             label.setText(values[key])
+        self.message.clear()
+        self.search_button.setEnabled(True)
+
+    @Slot(str, int)
+    def show_error(self, message: str, generation: int) -> None:
+        self.lookups.pop(generation, None)
+        if generation != self.lookup_generation:
+            return
+        self.message.setText(message)
+        self.search_button.setEnabled(True)
