@@ -236,6 +236,18 @@ def test_version_history_includes_draft(client):
     }
 
 
+def test_search_never_returns_drafts(client):
+    # "Office C" is only proposed in the GUIDE-101 v3.0 draft (issue #16)
+    for q in ("Office C", "loan", "pickup", "after hours"):
+        hits = client.get("/api/guides", params={"query": q}).json()
+        assert all(h["status"] != "draft" and h["version"] != "3.0" for h in hits), (q, hits)
+
+
+def test_loan_policy_links_to_after_hours_guide(client):
+    g = client.get("/api/guides/GUIDE-101", params={"on": FRIDAY}).json()
+    assert "(guide:GUIDE-103)" in g["content_md"] and ".md)" not in g["content_md"]
+
+
 def test_guide_links_rewritten(client):
     g = client.get("/api/guides/GUIDE-102").json()
     assert "(guide:GUIDE-101)" in g["content_md"] and ".md)" not in g["content_md"]
