@@ -19,7 +19,9 @@ In **Devices**, enter `LT-1042` and click **Search**. The details should show a 
 Use **Customers** to search by organisation name or customer ID. Open a result to see its contact
 details, registered laptops, agreements, and tickets. The owner on a device record opens that
 customer directly. Select a ticket and choose **Open selected ticket** to read its description and
-resolution; tickets without a laptop or resolution are identified as such.
+resolution; tickets without a laptop or resolution are identified as such. Agreement rows show the
+title, validity period, and whether the agreement is in force. Choose **Open PDF** to download the
+agreement from the configured API server and open it with the system's default PDF viewer.
 
 ## Check the live server
 

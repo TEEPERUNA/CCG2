@@ -1,6 +1,10 @@
+import os
+import tempfile
 from collections.abc import Callable
+from pathlib import Path
 
-from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal
+from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
@@ -53,6 +57,9 @@ class CustomersView(QWidget):
         self.api_client = ApiClient(api_url or "http://127.0.0.1:8000", ca_file)
         self.request_generation = 0
         self.tasks: dict[int, CustomerTask] = {}
+        self.pdf_tasks: dict[int, CustomerTask] = {}
+        self.pdf_task_generation = 0
+        self.agreement_pdf_buttons: dict[str, QPushButton] = {}
 
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText("Organisation name or customer ID")
@@ -90,14 +97,14 @@ class CustomersView(QWidget):
             contact_layout.addRow(label, value)
 
         self.laptops = QListWidget()
-        self.agreements = QListWidget()
+        self.agreements_group = QGroupBox("Agreements")
+        self.agreements_layout = QVBoxLayout(self.agreements_group)
         self.tickets = QListWidget()
         self.tickets.itemActivated.connect(self._open_ticket_item)
         self.open_ticket_button = QPushButton("Open selected ticket")
         self.open_ticket_button.clicked.connect(self._open_selected_ticket)
 
         laptops_group = self._list_group("Registered laptops", self.laptops)
-        agreements_group = self._list_group("Agreements", self.agreements)
         tickets_group = QGroupBox("Customer tickets")
         tickets_layout = QVBoxLayout(tickets_group)
         tickets_layout.addWidget(self.tickets)
@@ -107,7 +114,7 @@ class CustomersView(QWidget):
         detail_layout = QVBoxLayout(detail_content)
         detail_layout.addWidget(contact_group)
         detail_layout.addWidget(laptops_group)
-        detail_layout.addWidget(agreements_group)
+        detail_layout.addWidget(self.agreements_group)
         detail_layout.addWidget(tickets_group)
         detail_layout.addStretch()
 
@@ -293,7 +300,14 @@ class CustomersView(QWidget):
     def _populate_agreements(
         self, agreements: list[dict], current_agreement: object
     ) -> bool:
-        required = ("agreement_id", "title", "support_plan", "valid_from", "valid_until")
+        required = (
+            "agreement_id",
+            "title",
+            "support_plan",
+            "valid_from",
+            "valid_until",
+            "pdf_url",
+        )
         if not all(
             all(isinstance(agreement.get(key), str) for key in required)
             and isinstance(agreement.get("in_force"), bool)
@@ -303,12 +317,13 @@ class CustomersView(QWidget):
             self.status.setText("Server error: The API returned invalid agreement details.")
             return False
 
+        self.agreement_pdf_buttons.clear()
         for agreement in agreements:
             state = "In force" if agreement["in_force"] else "Not in force"
             text = (
-                f"{agreement['agreement_id']} — {agreement['title']} · "
-                f"{agreement['support_plan']} · {agreement['valid_from']} to "
-                f"{agreement['valid_until']} · {state}"
+                f"{agreement['title']}\n"
+                f"{agreement['agreement_id']} · {agreement['support_plan']}\n"
+                f"Valid {agreement['valid_from']} to {agreement['valid_until']} · {state}"
             )
             if (
                 isinstance(current_agreement, dict)
@@ -322,10 +337,78 @@ class CustomersView(QWidget):
                 text += "\n" + "\n".join(
                     f"{label}: {value or 'Not specified'}" for label, value in terms
                 )
-            self.agreements.addItem(text)
+            row = QWidget()
+            row_layout = QHBoxLayout(row)
+            row_layout.setContentsMargins(0, 0, 0, 0)
+            description = QLabel(text)
+            description.setTextFormat(Qt.TextFormat.PlainText)
+            description.setWordWrap(True)
+            open_pdf = QPushButton("Open PDF")
+            open_pdf.clicked.connect(
+                lambda _checked=False, agreement_id=agreement["agreement_id"],
+                pdf_url=agreement["pdf_url"]: self._download_agreement_pdf(
+                    agreement_id, pdf_url
+                )
+            )
+            self.agreement_pdf_buttons[agreement["agreement_id"]] = open_pdf
+            row_layout.addWidget(description, stretch=1)
+            row_layout.addWidget(open_pdf)
+            self.agreements_layout.addWidget(row)
         if not agreements:
-            self.agreements.addItem("No agreements.")
+            self.agreements_layout.addWidget(QLabel("No agreements."))
         return True
+
+    def _download_agreement_pdf(self, agreement_id: str, pdf_url: str) -> None:
+        self.pdf_task_generation += 1
+        generation = self.pdf_task_generation
+        task = CustomerTask(
+            lambda: self.api_client.download_agreement_pdf(pdf_url)
+        )
+        self.pdf_tasks[generation] = task
+        task.signals.succeeded.connect(
+            lambda content, g=generation, aid=agreement_id: self._agreement_pdf_downloaded(
+                content, g, aid
+            )
+        )
+        task.signals.failed.connect(
+            lambda message, g=generation, aid=agreement_id: self._agreement_pdf_failed(
+                message, g, aid
+            )
+        )
+        self.status.setText(f"Downloading PDF for {agreement_id}...")
+        QThreadPool.globalInstance().start(task)
+
+    def _agreement_pdf_downloaded(
+        self, content: object, generation: int, agreement_id: str
+    ) -> None:
+        self.pdf_tasks.pop(generation, None)
+        if not isinstance(content, bytes) or not content.startswith(b"%PDF"):
+            self.status.setText(f"Server error: Invalid PDF for agreement {agreement_id}.")
+            return
+
+        file_path: Path | None = None
+        try:
+            file_descriptor, filename = tempfile.mkstemp(
+                prefix=f"company-brain-{agreement_id}-",
+                suffix=".pdf",
+            )
+            file_path = Path(filename)
+            with os.fdopen(file_descriptor, "wb") as pdf_file:
+                pdf_file.write(content)
+            if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(file_path))):
+                raise OSError("No default application could open the PDF.")
+        except OSError as error:
+            if file_path is not None:
+                file_path.unlink(missing_ok=True)
+            self.status.setText(f"Could not open PDF for {agreement_id}: {error}")
+            return
+        self.status.setText(f"Opened PDF for agreement {agreement_id}.")
+
+    def _agreement_pdf_failed(
+        self, message: str, generation: int, agreement_id: str
+    ) -> None:
+        self.pdf_tasks.pop(generation, None)
+        self.status.setText(f"Could not open PDF for {agreement_id}: {message}")
 
     def _populate_tickets(self, tickets: list[dict]) -> bool:
         if not all(
@@ -360,7 +443,12 @@ class CustomersView(QWidget):
         for value in self.customer_values.values():
             value.clear()
         self.laptops.clear()
-        self.agreements.clear()
+        while self.agreements_layout.count():
+            item = self.agreements_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        self.agreement_pdf_buttons.clear()
         self.tickets.clear()
 
     def _open_ticket_item(self, item: QListWidgetItem) -> None:

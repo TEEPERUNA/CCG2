@@ -1,6 +1,6 @@
 import ssl
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urljoin, urlsplit
 
 import httpx
 
@@ -45,6 +45,35 @@ class ApiClient:
         self.base_url = base_url.rstrip("/")
         self.ca_file = Path(ca_file) if ca_file is not None else None
 
+    def _resolve_url(self, url: str) -> str:
+        try:
+            if url.startswith("/") and not url.startswith("//"):
+                resolved_url = f"{self.base_url}{url}"
+            else:
+                resolved_url = urljoin(f"{self.base_url}/", url)
+            base = urlsplit(self.base_url)
+            resolved = urlsplit(resolved_url)
+            same_origin = (
+                base.scheme.casefold(),
+                base.hostname,
+                base.port,
+            ) == (
+                resolved.scheme.casefold(),
+                resolved.hostname,
+                resolved.port,
+            )
+        except ValueError as error:
+            raise ApiServerError("The API returned an invalid URL.") from error
+
+        if (
+            not same_origin
+            or resolved.username is not None
+            or resolved.password is not None
+            or resolved.scheme.casefold() not in {"http", "https"}
+        ):
+            raise ApiServerError("The API returned a URL outside the configured server.")
+        return resolved_url
+
     def _get_response(
         self, path: str, params: dict[str, str] | None = None
     ) -> httpx.Response:
@@ -59,7 +88,7 @@ class ApiClient:
 
         try:
             return httpx.get(
-                f"{self.base_url}{path}",
+                self._resolve_url(path),
                 params=params,
                 timeout=5.0,
                 verify=verify,
@@ -121,3 +150,16 @@ class ApiClient:
             self._get_response(f"/api/tickets/{quote(ticket_id.strip(), safe='')}")
         )
         return self._require_object(payload)
+
+    def download_agreement_pdf(self, pdf_url: str) -> bytes:
+        response = self._get_response(pdf_url)
+        try:
+            response.raise_for_status()
+        except httpx.HTTPStatusError as error:
+            raise ApiServerError(
+                f"The API returned HTTP {error.response.status_code} for the PDF."
+            ) from error
+
+        if not response.content.startswith(b"%PDF"):
+            raise ApiServerError("The API returned an invalid PDF response.")
+        return response.content
