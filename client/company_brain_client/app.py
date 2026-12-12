@@ -7,6 +7,7 @@ import httpx
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal, Slot
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QTabWidget, QVBoxLayout, QWidget
 
+from company_brain_client.customers_view import CustomersView
 from company_brain_client.devices_view import DevicesView
 
 DEFAULT_API_URL = "http://127.0.0.1:8000"
@@ -70,25 +71,31 @@ class HealthWindow(QWidget):
         self.check_button = QPushButton("Check server connection")
         self.check_button.clicked.connect(self.check_backend)
 
-        navigation = QTabWidget()
-        navigation.addTab(DevicesView(api_url, lab_ca), "Devices")
-        navigation.addTab(
-            QLabel("Customer lookup is not available yet.", alignment=Qt.AlignmentFlag.AlignCenter),
-            "Customers",
-        )
-        navigation.addTab(
+        self.navigation = QTabWidget()
+        self.devices_view = DevicesView(api_url, lab_ca)
+        self.customers_view = CustomersView(api_url, lab_ca)
+        self.devices_view.customer_requested.connect(self.open_customer)
+        self.navigation.addTab(self.devices_view, "Devices")
+        self.navigation.addTab(self.customers_view, "Customers")
+        self.navigation.addTab(
             QLabel(
-                "Support guide lookup is not available yet.", alignment=Qt.AlignmentFlag.AlignCenter
+                "Support guide lookup is not available yet.",
+                alignment=Qt.AlignmentFlag.AlignCenter,
             ),
             "Support guides",
         )
 
         layout = QVBoxLayout(self)
-        layout.addWidget(navigation, stretch=1)
+        layout.addWidget(self.navigation, stretch=1)
         layout.addWidget(QLabel("Server connection"))
         layout.addWidget(endpoint)
         layout.addWidget(self.check_button)
         layout.addWidget(self.status)
+
+    @Slot(str)
+    def open_customer(self, customer_id: str) -> None:
+        self.navigation.setCurrentWidget(self.customers_view)
+        self.customers_view.open_customer(customer_id)
 
     @Slot()
     def check_backend(self) -> None:
