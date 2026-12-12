@@ -222,4 +222,4 @@ From `backend/` on any machine that can reach Nginx:
 python -m scripts.verify_deploy https://10.0.3.104 --insecure     # self-signed certificate
 ```
 
-It runs the acceptance checks of issues #8 and #14 and prints a Markdown checklist per issue to paste into the issue. CI runs the same checks against PostgreSQL in the `backend-postgres` job.
+It runs the acceptance checks of issues #8, #14 and #16 and prints a Markdown checklist per issue to paste into the issue. CI runs the same checks against PostgreSQL in the `backend-postgres` job.
