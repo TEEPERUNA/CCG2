@@ -366,7 +366,11 @@ class CustomersView(QWidget):
     def _open_ticket_item(self, item: QListWidgetItem) -> None:
         ticket_id = item.data(Qt.ItemDataRole.UserRole)
         if isinstance(ticket_id, str):
-            TicketDialog(self.api_client, ticket_id, self).exec()
+            dialog = TicketDialog(self.api_client, ticket_id, self)
+            try:
+                dialog.exec()
+            finally:
+                dialog.deleteLater()
 
     def _open_selected_ticket(self) -> None:
         item = self.tickets.currentItem()
