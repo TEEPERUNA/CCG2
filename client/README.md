@@ -48,7 +48,9 @@ Open [Desktop builds in GitHub Actions](https://github.com/TEEPERUNA/CCG2/action
 | Windows 11 x64 | `Company-Brain-Windows-x64` | Connect to the school VPN from the approved demo PC, extract the download, and double-click `Company-Brain-Windows.exe`. |
 | Ubuntu 24.04 desktop x86-64 | `Company-Brain-Linux-x86_64` | Extract the download and the included `.tar.gz` on your Linux filesystem. Open `Company-Brain` from the extracted folder. |
 
-The packages include Python and the public lab CA. They open the desktop window and check `https://vamk.net:33004/api/health` automatically with certificate verification enabled. On the approved demo connection, enter `LT-1042` in **Devices** to load West Quay Accounting. The direct connection works with the SSH tunnel closed. If you previously set `COMPANY_BRAIN_API_URL` to a tunnel URL, clear that override before launching the package.
+The packages include Python and the public lab CA. By default, they check `https://vamk.net:33004/api/health` automatically with certificate verification enabled. If `COMPANY_BRAIN_API_URL` is set, clear the override or set it to `https://vamk.net:33004` before launching.
+
+On the Windows demo machine, leave the SSH tunnel closed and confirm that **Server connection** displays the direct health URL. Click **Check server connection** to repeat the check and look for **Backend and database are reachable**. With the approved school VPN connection active, enter `LT-1042` in **Devices** to load West Quay Accounting from the deployed API. For a separate HTTPS check using the public CA file, follow the [Windows teammate walkthrough](../deployment/README.md#windows-teammate-walkthrough).
 
 On Windows, verify the executable on the actual demo machine. Smart App Control blocked an earlier unsigned build. If the machine blocks the new build, record the result and use a build permitted by that machine's policy for the demo.
 
@@ -77,4 +79,6 @@ The workflow tests the API client's error handling, bundled desktop startup, and
 
 | Environment | Result |
 | --- | --- |
-| Windows demo package | Record the three live results after running the package on the demo machine. |
+| Windows Server 2022 and Ubuntu 24.04 x86-64 build runners | [Desktop build run 48954766139](https://github.com/TEEPERUNA/CCG2/actions/runs/48954766139) passed both packaging jobs on `main` at `2c1371c` and published both artifacts. |
+| Windows demo package, issue #9 | Record the three live lookup results above. |
+| Windows demo machine, issue #19 teammate check | Pending. Record the Windows version, artifact run, direct HTTPS result, and packaged client's health result in [issue #19](https://github.com/TEEPERUNA/CCG2/issues/19). |
