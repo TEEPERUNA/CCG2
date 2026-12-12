@@ -46,8 +46,11 @@ class ApiClient:
         self.ca_file = Path(ca_file) if ca_file is not None else None
 
     def _resolve_url(self, url: str) -> str:
-        resolved_url = urljoin(f"{self.base_url}/", url)
         try:
+            if url.startswith("/") and not url.startswith("//"):
+                resolved_url = f"{self.base_url}{url}"
+            else:
+                resolved_url = urljoin(f"{self.base_url}/", url)
             base = urlsplit(self.base_url)
             resolved = urlsplit(resolved_url)
             same_origin = (

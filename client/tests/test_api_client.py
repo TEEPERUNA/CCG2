@@ -33,6 +33,15 @@ class ApiClientTests(unittest.TestCase):
             with self.assertRaises(LaptopNotFoundError):
                 self.client.get_laptop("LT-0000")
 
+    def test_exact_lookup_preserves_configured_path_prefix(self) -> None:
+        client = ApiClient("https://example.test/demo")
+        laptop = {"device_id": "LT-1042"}
+        request = httpx.Request("GET", "https://example.test/demo/api/laptops/LT-1042")
+        response = httpx.Response(200, json=laptop, request=request)
+        with patch("company_brain_client.api_client.httpx.get", return_value=response) as get:
+            self.assertEqual(client.get_laptop("LT-1042"), laptop)
+        self.assertEqual(get.call_args.args[0], str(request.url))
+
     def test_customer_search_uses_organisation_or_id_query(self) -> None:
         customers = [{"customer_id": "CUST-002", "organisation_name": "West Quay Accounting"}]
         request = httpx.Request("GET", "https://example.test/api/customers")
@@ -77,7 +86,7 @@ class ApiClientTests(unittest.TestCase):
         pdf_content = b"%PDF-1.7\nexample"
         request = httpx.Request(
             "GET",
-            "https://example.test/api/agreements/AGR-002-2026B/pdf",
+            "https://example.test/demo/api/agreements/AGR-002-2026B/pdf",
         )
         tls_context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         response = httpx.Response(
@@ -86,7 +95,7 @@ class ApiClientTests(unittest.TestCase):
             headers={"content-type": "application/pdf"},
             request=request,
         )
-        client = ApiClient("https://example.test/", "trusted-ca.crt")
+        client = ApiClient("https://example.test/demo/", "trusted-ca.crt")
         with (
             patch(
                 "company_brain_client.api_client.ssl.create_default_context",
@@ -104,8 +113,10 @@ class ApiClientTests(unittest.TestCase):
 
     def test_download_agreement_pdf_rejects_external_urls_and_invalid_content(self) -> None:
         with patch("company_brain_client.api_client.httpx.get") as get:
-            with self.assertRaisesRegex(ApiServerError, "outside the configured server"):
-                self.client.download_agreement_pdf("https://other.test/agreement.pdf")
+            for url in ("https://other.test/agreement.pdf", "//other.test/agreement.pdf"):
+                with self.subTest(url=url):
+                    with self.assertRaisesRegex(ApiServerError, "outside the configured server"):
+                        self.client.download_agreement_pdf(url)
         get.assert_not_called()
 
         request = httpx.Request(
