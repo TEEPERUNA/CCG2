@@ -1,7 +1,7 @@
 from collections.abc import Callable
 
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QUrl, Signal
-from PySide6.QtGui import QColor, QFont, QTextCursor
+from PySide6.QtGui import QColor, QFont, QResizeEvent, QTextCursor
 from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
@@ -66,6 +66,7 @@ class GuidesView(QWidget):
         self.status = QLabel("Search for a guide by keyword.")
         self.status.setWordWrap(True)
         self.results = QListWidget()
+        self.results.setWordWrap(True)
         self.results.currentItemChanged.connect(self._select_result)
         result_group = QGroupBox("Search results")
         result_layout = QVBoxLayout(result_group)
@@ -83,15 +84,25 @@ class GuidesView(QWidget):
         detail_layout.addWidget(self.guide_heading)
         detail_layout.addWidget(self.content, stretch=1)
 
-        splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.addWidget(result_group)
-        splitter.addWidget(detail_group)
-        splitter.setStretchFactor(1, 1)
+        self.splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter.setChildrenCollapsible(False)
+        self.splitter.addWidget(result_group)
+        self.splitter.addWidget(detail_group)
+        self.splitter.setSizes([280, 620])
+        self.splitter.setStretchFactor(1, 1)
 
         layout = QVBoxLayout(self)
         layout.addLayout(search_row)
         layout.addWidget(self.status)
-        layout.addWidget(splitter, stretch=1)
+        layout.addWidget(self.splitter, stretch=1)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        compact = event.size().width() < 640
+        orientation = Qt.Orientation.Vertical if compact else Qt.Orientation.Horizontal
+        if self.splitter.orientation() != orientation:
+            self.splitter.setOrientation(orientation)
+            self.splitter.setSizes([130, 430] if compact else [280, 620])
+        super().resizeEvent(event)
 
     def _start_task(
         self,

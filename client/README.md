@@ -5,6 +5,8 @@ searchable support guides, and a separate server connection check.
 
 ## Run the desktop client
 
+Use the system title bar or **F11** to maximize and restore the app. In smaller windows, navigation moves to the top and the guide results stack above the reader.
+
 With Python 3.12 on your PATH and the API running, run the following from the repository root in Windows PowerShell.
 
 ```powershell

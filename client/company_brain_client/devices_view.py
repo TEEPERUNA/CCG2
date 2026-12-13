@@ -86,6 +86,7 @@ class DevicesView(QWidget):
 
         details = QGroupBox("Device details")
         detail_form = QFormLayout(details)
+        detail_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.owner_button = QPushButton()
         self.owner_button.setFlat(True)
         self.owner_button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -97,6 +98,7 @@ class DevicesView(QWidget):
             value = self.owner_button if key == "owner" else QLabel()
             if isinstance(value, QLabel):
                 value.setTextFormat(Qt.TextFormat.PlainText)
+                value.setWordWrap(True)
             detail_form.addRow(label, value)
             self.detail_values[key] = value
 

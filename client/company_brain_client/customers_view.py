@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QPushButton,
     QScrollArea,
+    QSplitter,
     QVBoxLayout,
     QWidget,
 )
@@ -74,6 +75,7 @@ class CustomersView(QWidget):
         self.status.setWordWrap(True)
 
         self.results = QListWidget()
+        self.results.setWordWrap(True)
         self.results.itemActivated.connect(self._select_customer)
         self.open_customer_button = QPushButton("Open selected customer")
         self.open_customer_button.clicked.connect(self._open_selected_customer)
@@ -122,11 +124,17 @@ class CustomersView(QWidget):
         detail_scroll.setWidgetResizable(True)
         detail_scroll.setWidget(detail_content)
 
+        customer_splitter = QSplitter(Qt.Orientation.Vertical)
+        customer_splitter.setChildrenCollapsible(False)
+        customer_splitter.addWidget(results_group)
+        customer_splitter.addWidget(detail_scroll)
+        customer_splitter.setSizes([120, 450])
+        customer_splitter.setStretchFactor(1, 1)
+
         layout = QVBoxLayout(self)
         layout.addLayout(search_row)
         layout.addWidget(self.status)
-        layout.addWidget(results_group)
-        layout.addWidget(detail_scroll, stretch=1)
+        layout.addWidget(customer_splitter, stretch=1)
 
     @staticmethod
     def _list_group(title: str, items: QListWidget) -> QGroupBox:
