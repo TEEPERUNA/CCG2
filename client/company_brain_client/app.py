@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QTabWidget, QVB
 
 from company_brain_client.customers_view import CustomersView
 from company_brain_client.devices_view import DevicesView
+from company_brain_client.guides_view import GuidesView
 
 DEFAULT_API_URL = "http://127.0.0.1:8000"
 LAB_API_URL = "https://vamk.net:33004"
@@ -74,16 +75,11 @@ class HealthWindow(QWidget):
         self.navigation = QTabWidget()
         self.devices_view = DevicesView(api_url, lab_ca)
         self.customers_view = CustomersView(api_url, lab_ca)
+        self.guides_view = GuidesView(api_url, lab_ca)
         self.devices_view.customer_requested.connect(self.open_customer)
         self.navigation.addTab(self.devices_view, "Devices")
         self.navigation.addTab(self.customers_view, "Customers")
-        self.navigation.addTab(
-            QLabel(
-                "Support guide lookup is not available yet.",
-                alignment=Qt.AlignmentFlag.AlignCenter,
-            ),
-            "Support guides",
-        )
+        self.navigation.addTab(self.guides_view, "Support guides")
 
         layout = QVBoxLayout(self)
         layout.addWidget(self.navigation, stretch=1)

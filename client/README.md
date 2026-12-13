@@ -1,7 +1,7 @@
 # Company Brain desktop client
 
-The PySide6 client includes live device lookup, customer search and records, ticket details, and a
-separate server connection check.
+The PySide6 client includes live device lookup, customer search and records, ticket details,
+searchable support guides, and a separate server connection check.
 
 ## Run the desktop client
 
@@ -22,6 +22,11 @@ customer directly. Select a ticket and choose **Open selected ticket** to read i
 resolution; tickets without a laptop or resolution are identified as such. Agreement rows show the
 title, validity period, and whether the agreement is in force. Choose **Open PDF** to download the
 agreement from the configured API server and open it with the system's default PDF viewer.
+
+Use **Support guides** to search guide content by keyword or enter an exact guide ID such as
+`GUIDE-103` or `guide 103`. Enter `guide` by itself to list all guides currently in force.
+Select a result to read its Markdown content. Internal guide links open the linked guide in the
+same view.
 
 ## Check the live server
 
@@ -86,6 +91,7 @@ The workflow tests the API client's error handling, bundled desktop startup, and
 | Open the owner from `LT-1042` | Opens West Quay Accounting with its laptops, agreements, and tickets, including `HD-218`. |
 | Open `HD-218` | Displays the ticket description and resolution. |
 | Search for `CUST-003` and open `HD-210` | Displays its description and resolution state and identifies that it has no laptop. |
+| Search for `After hours` or `GUIDE-103` in Support guides | Finds and opens `GUIDE-103`; links from other guides open their targets in the guide view. |
 | Relaunch with `COMPANY_BRAIN_API_URL` set to an unreachable test address, then search | Displays a connection error. Clear the override after the test. |
 
 | Environment | Result |

@@ -82,6 +82,92 @@ class ApiClientTests(unittest.TestCase):
             [str(customer_request.url), str(ticket_request.url)],
         )
 
+    def test_guide_search_and_detail_endpoints(self) -> None:
+        search_results = [
+            {
+                "guide_id": "GUIDE-103",
+                "title": "After-hours support",
+                "version": "1.0",
+                "status": "published",
+                "snippet": "Use the internal duty queue.",
+            }
+        ]
+        detail = {
+            "guide_id": "GUIDE-103",
+            "title": "After-hours support",
+            "version": "1.0",
+            "status": "published",
+            "content_md": "# After-hours support",
+        }
+        search_request = httpx.Request("GET", "https://example.test/api/guides")
+        detail_request = httpx.Request(
+            "GET", "https://example.test/api/guides/GUIDE-103"
+        )
+        responses = (
+            httpx.Response(200, json=search_results, request=search_request),
+            httpx.Response(200, json=detail, request=detail_request),
+        )
+        with patch("company_brain_client.api_client.httpx.get", side_effect=responses) as get:
+            self.assertEqual(self.client.search_guides(" after hours "), search_results)
+            self.assertEqual(self.client.get_guide("GUIDE-103"), detail)
+        self.assertEqual(get.call_args_list[0].kwargs["params"], {"query": "after hours"})
+        self.assertEqual(
+            [call.args[0] for call in get.call_args_list],
+            [str(search_request.url), str(detail_request.url)],
+        )
+
+    def test_exact_guide_id_search_returns_the_matching_guide(self) -> None:
+        detail = {
+            "guide_id": "GUIDE-103",
+            "title": "After-hours support",
+            "version": "1.0",
+            "status": "published",
+            "content_md": "# After-hours support\n\nEscalate eligible cases.",
+        }
+        request = httpx.Request(
+            "GET", "https://example.test/api/guides/GUIDE-103"
+        )
+        response = httpx.Response(200, json=detail, request=request)
+        with patch("company_brain_client.api_client.httpx.get", return_value=response) as get:
+            results = self.client.search_guides(" Guide 103 ")
+
+        self.assertEqual(
+            results,
+            [
+                {
+                    "guide_id": "GUIDE-103",
+                    "title": "After-hours support",
+                    "version": "1.0",
+                    "status": "published",
+                    "snippet": detail["content_md"],
+                }
+            ],
+        )
+        self.assertEqual(get.call_args.args[0], str(request.url))
+
+    def test_bare_guide_search_lists_all_effective_guides(self) -> None:
+        guides = [
+            {"guide_id": "GUIDE-101", "title": "Loan device policy"},
+            {"guide_id": "GUIDE-103", "title": "After-hours support"},
+        ]
+        request = httpx.Request("GET", "https://example.test/api/guides")
+        response = httpx.Response(200, json=guides, request=request)
+        with patch("company_brain_client.api_client.httpx.get", return_value=response) as get:
+            self.assertEqual(self.client.search_guides(" guide "), guides)
+        self.assertEqual(get.call_args.kwargs["params"], {"query": ""})
+
+    def test_exact_guide_id_search_returns_no_results_for_missing_guide(self) -> None:
+        request = httpx.Request(
+            "GET", "https://example.test/api/guides/GUIDE-999"
+        )
+        response = httpx.Response(
+            404,
+            json={"detail": "Guide GUIDE-999 not found"},
+            request=request,
+        )
+        with patch("company_brain_client.api_client.httpx.get", return_value=response):
+            self.assertEqual(self.client.search_guides("GUIDE-999"), [])
+
     def test_download_agreement_pdf_resolves_url_against_configured_server(self) -> None:
         pdf_content = b"%PDF-1.7\nexample"
         request = httpx.Request(
