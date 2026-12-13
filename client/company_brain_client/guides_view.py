@@ -1,7 +1,7 @@
 from collections.abc import Callable
 
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QUrl, Signal
-from PySide6.QtGui import QColor, QFont, QTextCursor
+from PySide6.QtGui import QColor, QFont, QResizeEvent, QTextCursor
 from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
@@ -66,6 +66,8 @@ class GuidesView(QWidget):
         self.status = QLabel("Search for a guide by keyword.")
         self.status.setWordWrap(True)
         self.results = QListWidget()
+        self.results.setWordWrap(True)
+        self.results.setMinimumHeight(36)
         self.results.currentItemChanged.connect(self._select_result)
         result_group = QGroupBox("Search results")
         result_layout = QVBoxLayout(result_group)
@@ -78,20 +80,36 @@ class GuidesView(QWidget):
         self.content.setOpenLinks(False)
         self.content.setOpenExternalLinks(False)
         self.content.anchorClicked.connect(self._open_link)
-        detail_group = QGroupBox("Guide")
+        detail_group = QWidget()
         detail_layout = QVBoxLayout(detail_group)
+        detail_layout.setContentsMargins(0, 0, 0, 0)
         detail_layout.addWidget(self.guide_heading)
         detail_layout.addWidget(self.content, stretch=1)
 
-        splitter = QSplitter(Qt.Orientation.Horizontal)
-        splitter.addWidget(result_group)
-        splitter.addWidget(detail_group)
-        splitter.setStretchFactor(1, 1)
+        self.splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter.setChildrenCollapsible(False)
+        self.splitter.addWidget(result_group)
+        self.splitter.addWidget(detail_group)
+        self.splitter.setSizes([220, 680])
+        self.splitter.setStretchFactor(1, 1)
 
         layout = QVBoxLayout(self)
         layout.addLayout(search_row)
         layout.addWidget(self.status)
-        layout.addWidget(splitter, stretch=1)
+        layout.addWidget(self.splitter, stretch=1)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        compact = event.size().width() < 640
+        orientation = Qt.Orientation.Vertical if compact else Qt.Orientation.Horizontal
+        if self.splitter.orientation() != orientation:
+            self.splitter.setOrientation(orientation)
+            if compact:
+                # Leave room for the first result and give the remaining height to the reader.
+                results_height = self.splitter.widget(0).minimumSizeHint().height()
+                self.splitter.setSizes([results_height, self.splitter.height() - results_height])
+            else:
+                self.splitter.setSizes([220, 680])
+        super().resizeEvent(event)
 
     def _start_task(
         self,
