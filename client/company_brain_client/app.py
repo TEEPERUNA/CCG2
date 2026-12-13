@@ -174,10 +174,6 @@ class HealthWindow(QMainWindow):
             QBoxLayout.Direction.TopToBottom if compact else QBoxLayout.Direction.LeftToRight
         )
         if self.window_layout.direction() != direction:
-            if compact:
-                self.page_heading.setContentsMargins(0, 8, 0, 6)
-            else:
-                self.page_heading.setContentsMargins(0, 0, 0, 0)
             self.nav_layout.setDirection(
                 QBoxLayout.Direction.LeftToRight if compact else QBoxLayout.Direction.TopToBottom
             )

@@ -67,6 +67,7 @@ class GuidesView(QWidget):
         self.status.setWordWrap(True)
         self.results = QListWidget()
         self.results.setWordWrap(True)
+        self.results.setMinimumHeight(36)
         self.results.currentItemChanged.connect(self._select_result)
         result_group = QGroupBox("Search results")
         result_layout = QVBoxLayout(result_group)
@@ -79,8 +80,9 @@ class GuidesView(QWidget):
         self.content.setOpenLinks(False)
         self.content.setOpenExternalLinks(False)
         self.content.anchorClicked.connect(self._open_link)
-        detail_group = QGroupBox("Guide")
+        detail_group = QWidget()
         detail_layout = QVBoxLayout(detail_group)
+        detail_layout.setContentsMargins(0, 0, 0, 0)
         detail_layout.addWidget(self.guide_heading)
         detail_layout.addWidget(self.content, stretch=1)
 
@@ -88,7 +90,7 @@ class GuidesView(QWidget):
         self.splitter.setChildrenCollapsible(False)
         self.splitter.addWidget(result_group)
         self.splitter.addWidget(detail_group)
-        self.splitter.setSizes([280, 620])
+        self.splitter.setSizes([220, 680])
         self.splitter.setStretchFactor(1, 1)
 
         layout = QVBoxLayout(self)
@@ -101,7 +103,12 @@ class GuidesView(QWidget):
         orientation = Qt.Orientation.Vertical if compact else Qt.Orientation.Horizontal
         if self.splitter.orientation() != orientation:
             self.splitter.setOrientation(orientation)
-            self.splitter.setSizes([130, 430] if compact else [280, 620])
+            if compact:
+                # Leave room for the first result and give the remaining height to the reader.
+                results_height = self.splitter.widget(0).minimumSizeHint().height()
+                self.splitter.setSizes([results_height, self.splitter.height() - results_height])
+            else:
+                self.splitter.setSizes([220, 680])
         super().resizeEvent(event)
 
     def _start_task(

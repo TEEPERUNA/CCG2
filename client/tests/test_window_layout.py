@@ -39,6 +39,8 @@ class WindowLayoutTests(unittest.TestCase):
                 self.assertIs(window.pages.currentWidget(), guides)
                 self.assertEqual(guides.content.toPlainText(), "After-hours support")
                 self.assertTrue(window.check_button.isVisible())
+                if panes == Qt.Orientation.Vertical:
+                    self.assertGreaterEqual(guides.content.viewport().height(), 90)
 
     def test_maximize_shortcut_keeps_standard_window_controls(self) -> None:
         window = self.window
